@@ -14,6 +14,7 @@ import (
 
 type drivePreviewClient interface {
 	DriveChangeMetadata(context.Context, string) (actions.DriveBefore, error)
+	DriveFolderContents(context.Context, string) (actions.DriveFolderContents, error)
 	DriveResolveFolder(context.Context, string) (actions.DriveBefore, error)
 	DrivePermissionsSnapshot(context.Context, string) ([]actions.DrivePermission, error)
 	DriveCreateCandidates(context.Context, string, string) ([]actions.DriveCandidate, bool, error)
@@ -75,6 +76,13 @@ func (a *App) drivePreviewWithClient(ctx context.Context, account accounts.Accou
 	planAction := "drive." + action
 	if action == "rename" || action == "move" || action == "trash" || action == "restore" {
 		change := actions.DriveChange{Before: before, SourceParent: &parent, NewName: in.Name}
+		if action == "trash" && before.MIME == "application/vnd.google-apps.folder" {
+			contents, err := client.DriveFolderContents(ctx, before.ID)
+			if err != nil {
+				return err
+			}
+			change.FolderContents = &contents
+		}
 		if action == "move" {
 			dest, err := client.DriveResolveFolder(ctx, in.DestinationID)
 			if err != nil {
@@ -100,7 +108,7 @@ func (a *App) drivePreviewWithClient(ctx context.Context, account accounts.Accou
 		if err != nil {
 			return err
 		}
-		return encode(a.Out, map[string]any{"plan": p, "untrusted_remote_data": true, "warning": "Preflight and readback do not prevent races. Trash recovery is not guaranteed. Move may change inherited access; groups and descendants cannot be fully enumerated."})
+		return encode(a.Out, map[string]any{"plan": p, "untrusted_remote_data": true, "warning": "Preflight and readback do not prevent races. Folder inventory covers only visible items and can change; confirmation must cover the folder and listed contents. Trash can be permanently deleted after 30 days; recovery is not guaranteed and other users may retain access. Folder restore is unsupported. Move may change inherited access."})
 	}
 	if action == "share-grant" || action == "share-role" || action == "share-revoke" {
 		perms, err := client.DrivePermissionsSnapshot(ctx, before.ID)

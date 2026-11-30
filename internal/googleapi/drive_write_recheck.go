@@ -65,6 +65,15 @@ func (c *Clients) DriveChangeRecheck(ctx context.Context, action string, plan ac
 	if !reflect.DeepEqual(parent, *plan.SourceParent) {
 		return errors.New("Drive source parent changed since preview; create a fresh plan")
 	}
+	if plan.FolderContents != nil {
+		currentContents, err := c.DriveFolderContents(ctx, plan.Before.ID)
+		if err != nil {
+			return err
+		}
+		if !reflect.DeepEqual(currentContents, *plan.FolderContents) {
+			return errors.New("Drive folder contents changed since preview; create a fresh plan")
+		}
+	}
 	if plan.Destination != nil {
 		dest, err := c.DriveChangeMetadata(ctx, plan.Destination.ID)
 		if err != nil {

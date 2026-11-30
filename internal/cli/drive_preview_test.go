@@ -26,6 +26,9 @@ type fakeDrivePreview struct {
 func (f *fakeDrivePreview) DriveChangeMetadata(_ context.Context, id string) (actions.DriveBefore, error) {
 	return f.files[id], nil
 }
+func (f *fakeDrivePreview) DriveFolderContents(context.Context, string) (actions.DriveFolderContents, error) {
+	return actions.DriveFolderContents{Items: []actions.DriveFolderItem{}}, nil
+}
 func (f *fakeDrivePreview) DriveResolveFolder(_ context.Context, id string) (actions.DriveBefore, error) {
 	if id == "root" {
 		id = "p1"
@@ -71,6 +74,34 @@ func TestDrivePreviewCreatesExactPreparedPlans(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "requires separate explicit approval") || !strings.Contains(out.String(), "exposure cannot be recalled") {
 		t.Fatal("incorrect link consent warning", out.String())
+	}
+}
+func TestDriveFolderTrashPreviewBindsContents(t *testing.T) {
+	a, out, _ := fixture(t)
+	fake, acct := drivePreviewFixture()
+	folder := fake.files["id1"]
+	folder.MIME = "application/vnd.google-apps.folder"
+	folder.CanTrash = bp(true)
+	fake.files["id1"] = folder
+	if err := a.drivePreviewWithClient(context.Background(), acct, "trash", actions.DriveWriteInput{ID: "id1"}, fake); err != nil {
+		t.Fatal(err)
+	}
+	var result struct {
+		Plan plans.Plan `json:"plan"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	var change actions.DriveChange
+	if err := json.Unmarshal(result.Plan.Scope.Payload, &change); err != nil || change.FolderContents == nil || change.FolderContents.Items == nil {
+		t.Fatal("missing folder snapshot", err)
+	}
+	before := result.Plan.Hash
+	change.FolderContents.Items = append(change.FolderContents.Items, actions.DriveFolderItem{ID: "child"})
+	payload, _ := json.Marshal(change)
+	result.Plan.Scope.Payload = payload
+	if plans.Digest(result.Plan.Scope) == before {
+		t.Fatal("folder contents not bound to plan hash")
 	}
 }
 func TestDriveUploadPreviewBindsDuplicatesAndImmutableSnapshot(t *testing.T) {

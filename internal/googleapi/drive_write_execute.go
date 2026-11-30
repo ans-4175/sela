@@ -121,5 +121,13 @@ func (c *Clients) DrivePerformChange(ctx context.Context, p plans.Plan) (json.Ra
 			return receipt, errors.New("Drive readback differs; reconcile")
 		}
 	}
-	return json.Marshal(map[string]any{"file_id": result.ID, "action": p.Scope.Action, "provider_write_succeeded": true, "readback_verified": true, "warning": "Readback and preflight do not prevent concurrent changes."})
+	if change.FolderContents != nil {
+		for _, item := range change.FolderContents.Items {
+			child, err := c.DriveChangeMetadata(bounded, item.ID)
+			if err != nil || child.ID != item.ID || child.Owner != item.Owner || child.Trashed == nil || !*child.Trashed || len(child.Parents) != 1 || child.Parents[0] != item.Parent {
+				return receipt, errors.New("folder contents readback incomplete or changed; reconcile")
+			}
+		}
+	}
+	return json.Marshal(map[string]any{"file_id": result.ID, "action": p.Scope.Action, "provider_write_succeeded": true, "readback_verified": true, "warning": "Readback and preflight do not prevent concurrent changes; folder results cover only observed descendants."})
 }

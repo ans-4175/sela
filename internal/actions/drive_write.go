@@ -32,15 +32,16 @@ type DriveBefore struct {
 	Owner              string   `json:"owner,omitempty"`
 }
 type DriveChange struct {
-	Before                 DriveBefore       `json:"before"`
-	SourceParent           *DriveBefore      `json:"source_parent"`
-	NewName                string            `json:"new_name,omitempty"`
-	RemoveParent           string            `json:"remove_parent,omitempty"`
-	Destination            *DriveBefore      `json:"destination,omitempty"`
-	TargetPermissions      []DrivePermission `json:"target_permissions"`
-	SourcePermissions      []DrivePermission `json:"source_permissions"`
-	DestinationPermissions []DrivePermission `json:"destination_permissions"`
-	PermissionsComplete    bool              `json:"permissions_complete,omitempty"`
+	Before                 DriveBefore          `json:"before"`
+	SourceParent           *DriveBefore         `json:"source_parent"`
+	NewName                string               `json:"new_name,omitempty"`
+	RemoveParent           string               `json:"remove_parent,omitempty"`
+	Destination            *DriveBefore         `json:"destination,omitempty"`
+	TargetPermissions      []DrivePermission    `json:"target_permissions"`
+	SourcePermissions      []DrivePermission    `json:"source_permissions"`
+	DestinationPermissions []DrivePermission    `json:"destination_permissions"`
+	PermissionsComplete    bool                 `json:"permissions_complete,omitempty"`
+	FolderContents         *DriveFolderContents `json:"folder_contents,omitempty"`
 }
 
 func driveName(s string) bool {
@@ -75,6 +76,9 @@ func (p DriveChange) Validate(action string) error {
 	if src == nil || src.ID != p.Before.Parents[0] || !driveWriteID.MatchString(src.ID) || !driveName(src.Name) || src.MIME != driveFolderMIME || !driveVersion.MatchString(src.Version) || src.Trashed == nil || src.DriveID != "" {
 		return errors.New("visible exact parent snapshot required")
 	}
+	if p.FolderContents != nil && (action != "drive.trash" || p.Before.MIME != driveFolderMIME) {
+		return errors.New("unexpected folder contents snapshot")
+	}
 	if action != "drive.move" && (p.TargetPermissions != nil || p.SourcePermissions != nil || p.DestinationPermissions != nil || p.PermissionsComplete) {
 		return errors.New("unexpected permission snapshot")
 	}
@@ -104,8 +108,16 @@ func (p DriveChange) Validate(action string) error {
 			return errors.New("invalid or inaccessible destination snapshot")
 		}
 	case "drive.trash":
-		if *p.Before.Trashed || p.Before.MIME == driveFolderMIME || !isTrue(p.Before.CanTrash) || p.NewName != "" || p.RemoveParent != "" || p.Destination != nil {
+		if *p.Before.Trashed || !isTrue(p.Before.CanTrash) || p.NewName != "" || p.RemoveParent != "" || p.Destination != nil {
 			return errors.New("invalid or unauthorized trash snapshot")
+		}
+		if p.Before.MIME == driveFolderMIME {
+			if p.FolderContents == nil {
+				return errors.New("complete folder contents snapshot required")
+			}
+			if err := p.FolderContents.Validate(p.Before.ID); err != nil {
+				return err
+			}
 		}
 	case "drive.restore":
 		if !*p.Before.Trashed || p.Before.MIME == driveFolderMIME || !isTrue(p.Before.CanUntrash) || p.NewName != "" || p.RemoveParent != "" || p.Destination != nil {

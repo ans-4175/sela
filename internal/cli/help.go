@@ -62,7 +62,8 @@ Full Drive scope also permits deletion/ownership transfer at Google, but Sela do
 Drive writes need an exact user request and plan; Trash needs separate confirmation. No automatic retry.
 Preflight/readback cannot eliminate races; sharing exposure cannot always be undone.
 Upload new files only: multipart <=5,000,000 bytes; single-PUT resumable <=50,000,000 bytes.
-No content overwrite, permanent delete, empty Trash, ownership transfer or folder trash/restore.
+Folder Trash previews up to 500 visible descendants; incomplete inventory refuses. Folder restore unavailable.
+No content overwrite, permanent delete, empty Trash, ownership transfer or folder move/sharing.
 Drive Docs default to text; PDF is explicit; Sheets CSV includes first sheet only. Binary reads require --out.
 Contact writes require review and exact plan approval; changed field arrays replace entire lists. See --skill contacts.
 Doctor is offline; keyring inspection requires --account plus --credential-check, never refreshes.
