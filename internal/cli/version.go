@@ -3,6 +3,7 @@ package cli
 import (
 	"runtime"
 	"runtime/debug"
+	"strings"
 )
 
 // Release builds inject these strings with -ldflags -X; local builds keep the dev version.
@@ -24,5 +25,9 @@ func versionMetadata() map[string]any {
 	if revision == "" {
 		revision = "unknown"
 	}
-	return map[string]any{"version": version, "commit": revision, "modified": modified, "go_version": runtime.Version(), "platform": runtime.GOOS + "/" + runtime.GOARCH, "stage": "development; see --skill for validation scope"}
+	stage := "development; see --skill for validation scope"
+	if strings.HasPrefix(version, "v") {
+		stage = "versioned build; see --skill for validation scope"
+	}
+	return map[string]any{"version": version, "commit": revision, "modified": modified, "go_version": runtime.Version(), "platform": runtime.GOOS + "/" + runtime.GOARCH, "stage": stage}
 }

@@ -5,7 +5,7 @@ import tempfile
 import unittest
 import zipfile
 
-from build_release import TARGETS, archive, sha256, validate_version, verify
+from build_release import TARGETS, archive, release_notes, sha256, validate_version, verify
 
 
 class ReleaseContract(unittest.TestCase):
@@ -15,6 +15,24 @@ class ReleaseContract(unittest.TestCase):
         for value in ["../v0.1.0", "v0.1.0;curl", "v01.2.3", "v0.1.0-01", "v0.1", "v0.1.0\n"]:
             with self.assertRaises(ValueError):
                 validate_version(value)
+
+    def test_release_notes_are_version_specific_and_fail_closed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            with self.assertRaises(ValueError):
+                release_notes(root, 'v1.1.0', 'a' * 40, required=True)
+            self.assertIn('Not for publication', release_notes(root, 'v0.0.0-ci', 'a' * 40))
+            notes = root / 'docs' / 'release-notes'
+            notes.mkdir(parents=True)
+            (notes / 'v1.1.0.md').write_text('Reviewed notes', encoding='utf-8')
+            text = release_notes(root, 'v1.1.0', 'a' * 40, required=True)
+            self.assertIn('Reviewed notes', text)
+            self.assertIn('a' * 40, text)
+            with self.assertRaises(ValueError):
+                release_notes(root, 'v1.2.0', 'a' * 40, required=True)
+            (notes / 'v1.1.0.md').write_text('x' * 32769)
+            with self.assertRaises(ValueError):
+                release_notes(root, 'v1.1.0', 'a' * 40, required=True)
 
     def test_archives_include_only_explicit_files_and_are_repeatable(self):
         with tempfile.TemporaryDirectory() as temp:

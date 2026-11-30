@@ -1,6 +1,7 @@
 """Critical controller/source-binding tests; gh calls are mocked, never dispatched."""
 import json
 import os
+import subprocess
 from pathlib import Path
 import tempfile
 import textwrap
@@ -46,11 +47,22 @@ class ReleaseSourceBinding(unittest.TestCase):
 
     def test_existing_tag_publication_never_sends_target_override(self):
         section = WORKFLOW.read_text().split("name: Publish on GitHub Releases only", 1)[1]
-        command = section.split('gh release create "$RELEASE_TAG"', 1)[1]
-        self.assertIn('--verify-tag', command)
+        command = section.split('if [[ "${RELEASE_TAG%%+*}"', 1)[1]
+        self.assertEqual(command.count('--verify-tag'), 2)
         self.assertNotIn('--target', command)
-        self.assertIn('--prerelease --latest=false', command)
+        self.assertEqual(command.count('--prerelease --latest=false'), 1)
         self.assertIn("obj['sha'] == os.environ['EXPECTED_COMMIT']", section)
+
+    def test_stable_and_prerelease_flags(self):
+        section = WORKFLOW.read_text().split('name: Publish on GitHub Releases only', 1)[1]
+        command = 'if [[ "${RELEASE_TAG%%+*}"' + section.split('if [[ "${RELEASE_TAG%%+*}"', 1)[1]
+        command = textwrap.dedent(command)
+        for tag, prerelease in [('v1.1.0', False), ('v1.1.0-rc.1', True), ('v1.1.0+build-1', False)]:
+            env = {**os.environ, 'RELEASE_TAG': tag, 'GITHUB_REPOSITORY': 'fixture/repo'}
+            result = subprocess.run(['bash', '-c', 'gh() { printf "%s\\n" "$@"; }\n' + command], env=env, capture_output=True, text=True, check=True)
+            self.assertEqual('--prerelease' in result.stdout.splitlines(), prerelease)
+            self.assertEqual('--latest=false' in result.stdout.splitlines(), prerelease)
+            self.assertIn('--verify-tag', result.stdout.splitlines())
 
     def test_publication_rechecks_tag_commit(self):
         code = inline_script("Publish on GitHub Releases only")

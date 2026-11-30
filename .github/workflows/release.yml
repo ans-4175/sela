@@ -1,4 +1,4 @@
-name: GitHub prerelease
+name: GitHub release
 
 on:
   push:
@@ -121,6 +121,12 @@ jobs:
               obj = api('/git/tags/' + obj['sha'])['object']
           assert obj['type'] == 'commit' and obj['sha'] == os.environ['EXPECTED_COMMIT'], 'tag moved since CI; refusing publication'
           PY
-          gh release create "$RELEASE_TAG" dist/* \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --latest=false \
-            --title "Sela $RELEASE_TAG (prerelease)" --notes-file dist/RELEASE_NOTES.md
+          if [[ "${RELEASE_TAG%%+*}" == *-* ]]; then
+            gh release create "$RELEASE_TAG" dist/* \
+              --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --latest=false \
+              --title "Sela $RELEASE_TAG (prerelease)" --notes-file dist/RELEASE_NOTES.md
+          else
+            gh release create "$RELEASE_TAG" dist/* \
+              --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --title "Sela $RELEASE_TAG" --notes-file dist/RELEASE_NOTES.md
+          fi

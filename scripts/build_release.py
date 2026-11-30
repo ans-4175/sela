@@ -23,6 +23,21 @@ def validate_version(value):
     return value
 
 
+def release_notes(repo, version, commit, required=False):
+    validate_version(version)
+    path = repo / "docs" / "release-notes" / f"{version}.md"
+    if path.is_symlink():
+        raise ValueError("release notes must not be a symlink")
+    if not path.is_file():
+        if required:
+            raise ValueError(f"reviewed release notes missing for {version}")
+        return f"# Sela {version} — validation build\n\nCommit: `{commit}`\n\nNot for publication.\n"
+    body = path.read_text(encoding="utf-8")
+    if not body.strip() or len(body.encode("utf-8")) > 32768:
+        raise ValueError("invalid release notes size")
+    return f"# Sela {version}\n\nCommit: `{commit}`\n\n{body.rstrip()}\n"
+
+
 def sha256(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -71,6 +86,7 @@ def main():
     parser.add_argument("--version", required=True, type=validate_version)
     parser.add_argument("--output", type=Path, default=Path("dist"))
     parser.add_argument("--go", default="go")
+    parser.add_argument("--require-release-notes", action="store_true")
     args = parser.parse_args()
     repo = Path(__file__).resolve().parent.parent
     out = args.output.resolve()
@@ -80,6 +96,7 @@ def main():
     git = lambda *a: subprocess.check_output(["git", *a], cwd=repo, text=True).strip()
     commit, epoch = git("rev-parse", "HEAD"), int(git("show", "-s", "--format=%ct", "HEAD"))
     modified = bool(git("status", "--porcelain"))
+    notes = release_notes(repo, args.version, commit, args.require_release_notes)
     manifest = {"version": args.version, "commit": commit, "modified": modified, "go": subprocess.check_output([args.go, "version"], text=True).strip(), "artifacts": []}
     scratch = out / ".build"
     scratch.mkdir()
@@ -100,34 +117,7 @@ def main():
             path.unlink()
         scratch.rmdir()
     (out / "MANIFEST.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    (out / "RELEASE_NOTES.md").write_text(f"""# Sela {args.version} — prerelease
-
-Commit: `{commit}`
-
-## Changes
-
-- `sela doctor`: offline diagnosis; keyring inspection is opt-in and reports metadata only, never refreshes credentials.
-- `sela calendar availability`: selected-calendar free/busy gaps, explicit window/timezone/duration; incomplete calendar coverage fails closed. Requires separate `--calendar-freebusy` login opt-in and human browser consent; old profiles/connections are unchanged.
-- `sela brief`: bounded agenda and email metadata bundle with explicit partial results/pagination; no background schedule or bundled model.
-- `sela mail thread`: metadata plus selected latest message bodies with capped plain-text excerpts and explicit omissions; read-only, no reply/draft/mark-read.
-- Embedded guides: `doctor`, `availability`, `brief`, `thread`, plus updated existing workflows.
-- Gmail Trash: exact-ID and bounded batches of up to 500, with individual writes, readback, durable progress and stop-on-unknown.
-- Google Contacts: explicit opt-in search and detail, plus create/update through exact approval plans. `sela --skill contacts` explains duplicate review, complete-field replacement and scope limitations. Google’s Contacts scope also permits operations Sela does not expose.
-
-Contacts search has limited live read evidence on one macOS account; contact create/update have synthetic/offline tests only and have not been live-tested. Other read-workflow additions have synthetic/offline tests, not broad user-account live proof. Real natural token expiry/refresh remains unverified. Existing action-approval and single-attempt boundaries are unchanged.
-
-## Assets and support boundaries
-
-Six build targets: macOS/Darwin, Linux, Windows × amd64/arm64. Cross-build is not runtime validation.
-
-**Windows is experimental, discovery-only. Account storage, login and approved writes deliberately fail closed pending private-storage ACL/locking support.**
-
-CI uses synthetic fixtures and mock credentials only, never live Google or host keyring operations. Linux keyring integration and every OS/architecture combination are not established by these tests. macOS has limited live evidence documented in README, not a production-readiness guarantee.
-
-The agent records real user chat consent; the CLI cannot independently authenticate that chat. OAuth consent is separate. No user credentials/config/state are bundled.
-
-Assets have SHA256 checksums; this is integrity checking, not publisher signing. Binaries are not publisher-signed or notarized. No package registry, installer, Homebrew or autoupdater is involved.
-""")
+    (out / "RELEASE_NOTES.md").write_text(notes, encoding="utf-8")
     files = sorted(out.iterdir())
     (out / "SHA256SUMS.txt").write_text("".join(f"{sha256(p)}  {p.name}\n" for p in files))
     verify(out, args.version, commit, require_clean=not modified)

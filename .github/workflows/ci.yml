@@ -104,7 +104,15 @@ jobs:
       - name: Build all six archives and checksums
         env:
           VERSION: ${{ inputs.version || 'v0.0.0-ci' }}
-        run: python scripts/build_release.py --version "$VERSION"
+          SOURCE_TAG: ${{ inputs.source_tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$SOURCE_TAG" ] || [ "$GITHUB_REF_TYPE" = tag ]; then
+            python scripts/build_release.py --version "$VERSION" --require-release-notes
+          else
+            python scripts/build_release.py --version "$VERSION"
+          fi
       - name: Smoke the packaged Linux binary and injected version
         env:
           VERSION: ${{ inputs.version || 'v0.0.0-ci' }}

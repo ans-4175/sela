@@ -1,4 +1,4 @@
-# CI and GitHub prereleases
+# CI and GitHub releases
 
 Distribution is GitHub Releases only. No registry, installer, package-manager tap or autoupdater. Adding these workflows does not create a tag or publish a release.
 
@@ -15,7 +15,7 @@ macOS CI is pinned to the standard Intel runner because `macos-latest` selected 
 
 The CI tag `v0.0.0-ci` is only an injected binary label for branch/PR packaging, never a git tag or published release. Python 3.12 is a CI/build-time tool for stdlib packaging/tests, not a runtime dependency of Sela.
 
-## Publish a prerelease
+## Publish a release
 
 After reviewing CI and approving a release version, a maintainer deliberately creates and pushes a SemVer tag, for example:
 
@@ -27,9 +27,9 @@ git push origin v0.1.0-alpha.1
 
 The tag's source must contain the workflows. Pushing `v*` runs `.github/workflows/release.yml`, which reuses all CI gates against that tagged commit. Invalid version tags, dirty source and failed checks block publication. Main-push CI never publishes. A maintainer can explicitly retry an existing tag via the manual path below; it runs the same gates, not a direct-publish shortcut.
 
-Read-only build jobs upload assets within the same workflow run. Only the final publish job has `contents:write`; it does not check out or run repository scripts. It verifies exact filenames, tag/commit, clean-source metadata and SHA256 before `gh release create --verify-tag --prerelease --latest=false`. No Google credentials, PAT or additional secrets are needed; it uses the scoped ephemeral GITHUB_TOKEN. Repository/org settings may still block Actions or token writes; fix the actual permission, never add a broad token as a workaround.
+Read-only build jobs upload assets within the same workflow run. Only the final publish job has `contents:write`; it does not check out or run repository scripts. It verifies exact filenames, tag/commit, clean-source metadata and SHA256 before `gh release create --verify-tag`. Prerelease tags additionally use `--prerelease --latest=false`; stable tags use GitHub's normal latest-release selection. No Google credentials, PAT or additional secrets are needed; it uses the scoped ephemeral GITHUB_TOKEN. Repository/org settings may still block Actions or token writes; fix the actual permission, never add a broad token as a workaround.
 
-All releases are marked prerelease, even an unsuffixed `v0.1.0` tag. Stable promotion is a separate future decision. Concurrent runs for the same ref queue rather than cancel. Existing releases are not overwritten or clobbered: if publication is interrupted or a rerun finds an existing release, inspect it and reconcile manually.
+Stable tags produce stable releases; tags with a SemVer prerelease component remain prereleases. Tagged builds require a reviewed, version-specific `docs/release-notes/<tag>.md`; missing notes fail packaging. Unreleased CI validation builds use a clearly marked non-publication placeholder. Tagging and publishing require explicit release approval. Concurrent runs for the same ref queue rather than cancel. Existing releases are not overwritten or clobbered: if publication is interrupted or a rerun finds an existing release, inspect it and reconcile manually.
 
 ## Retry an existing tag without moving it
 
