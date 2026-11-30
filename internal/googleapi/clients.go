@@ -23,15 +23,16 @@ import (
 )
 
 type Clients struct {
-	mail         *gmail.Service
-	readMail     *gmail.Service
-	calendar     *calendar.Service
-	readCalendar *calendar.Service
-	identity     *identity.Service
-	people       *people.Service
-	readPeople   *people.Service
-	readDrive    *drive.Service
-	contentDrive *drive.Service
+	mail          *gmail.Service
+	readMail      *gmail.Service
+	calendar      *calendar.Service
+	readCalendar  *calendar.Service
+	identity      *identity.Service
+	people        *people.Service
+	readPeople    *people.Service
+	readDrive     *drive.Service
+	contentDrive  *drive.Service
+	readDriveHTTP *http.Client
 }
 
 func New(ctx context.Context, source oauth2.TokenSource) (*Clients, error) {
@@ -92,7 +93,7 @@ func NewWithHTTP(ctx context.Context, c *http.Client) (*Clients, error) {
 	if err != nil {
 		return nil, errors.New("cannot initialize Drive content reads")
 	}
-	return &Clients{mail: g, calendar: cal, identity: id, readMail: reads, readCalendar: readCal, people: contacts, readPeople: readContacts, readDrive: readDrive, contentDrive: contentDrive}, nil
+	return &Clients{mail: g, calendar: cal, identity: id, readMail: reads, readCalendar: readCal, people: contacts, readPeople: readContacts, readDrive: readDrive, contentDrive: contentDrive, readDriveHTTP: &driveMetadataClient}, nil
 }
 func safe(err error) error {
 	if err == nil {
