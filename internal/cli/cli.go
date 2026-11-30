@@ -42,11 +42,11 @@ func (a *App) Run(ctx context.Context, args []string) error {
 		if len(args) != 2 {
 			return errors.New("auth scopes takes no arguments")
 		}
-		return encode(a.Out, map[string]any{"default": auth.Scopes(), "calendar_write_opt_in": auth.ProfileScopes(true, false), "mail_modify_opt_in": auth.MailModifyScope, "calendar_freebusy_opt_in": auth.CalendarFreeBusyScope, "contacts_opt_in": auth.ContactsScope, "drive_readonly_opt_in": auth.DriveReadonlyScope, "granted": false})
+		return encode(a.Out, map[string]any{"default": auth.Scopes(), "calendar_write_opt_in": auth.ProfileScopes(true, false), "mail_modify_opt_in": auth.MailModifyScope, "calendar_freebusy_opt_in": auth.CalendarFreeBusyScope, "contacts_opt_in": auth.ContactsScope, "drive_readonly_opt_in": auth.DriveReadonlyScope, "drive_write_opt_in": auth.DriveWriteScope, "granted": false})
 	}
 	alias, id, query, page, calendarID, start, end, file, action, profile, clientFile := "", "", "", "", "", "", "", "", "", "", ""
 	limit := int64(20)
-	reconsent, mailModify, markRead, freeBusy, contacts, driveReadonly := false, false, false, false, false, false
+	reconsent, mailModify, markRead, freeBusy, contacts, driveReadonly, driveWrite := false, false, false, false, false, false, false
 	idsValue, source, category := "", "", ""
 	includeSpam := false
 	duplicatesHash := ""
@@ -133,6 +133,7 @@ func (a *App) Run(ctx context.Context, args []string) error {
 		booleans["calendar-freebusy"] = &freeBusy
 		booleans["contacts"] = &contacts
 		booleans["drive-readonly"] = &driveReadonly
+		booleans["drive-write"] = &driveWrite
 	}
 	if args[0] == "mail" && args[1] == "search" {
 		booleans["include-spam"] = &includeSpam
@@ -254,7 +255,7 @@ func (a *App) Run(ctx context.Context, args []string) error {
 	}
 	switch args[0] {
 	case "auth":
-		return a.authCommand(ctx, args[1], account, clientFile, profile, reconsent, mailModify, freeBusy, contacts, driveReadonly)
+		return a.authCommand(ctx, args[1], account, clientFile, profile, reconsent, mailModify, freeBusy, contacts, driveReadonly, driveWrite)
 	case "plan":
 		return a.planCommand(ctx, args[1], account, id, approval)
 	case "drive":

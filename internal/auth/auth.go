@@ -23,6 +23,7 @@ const MailModifyScope = "https://www.googleapis.com/auth/gmail.modify"
 const CalendarFreeBusyScope = "https://www.googleapis.com/auth/calendar.events.freebusy"
 const ContactsScope = "https://www.googleapis.com/auth/contacts"
 const DriveReadonlyScope = "https://www.googleapis.com/auth/drive.readonly"
+const DriveWriteScope = "https://www.googleapis.com/auth/drive"
 
 // ConnectionScopes preserves legacy profiles; free/busy is an independent explicit opt-in.
 func ConnectionScopes(calendarWrite, mailModify, freeBusy bool) []string {
@@ -47,6 +48,13 @@ func ConnectionScopesWithDrive(calendarWrite, mailModify, freeBusy, contacts, dr
 		scopes = append(scopes, DriveReadonlyScope)
 	}
 	return scopes
+}
+
+func ConnectionScopesWithDriveWrite(calendarWrite, mailModify, freeBusy, contacts, driveReadonly, driveWrite bool) []string {
+	if driveWrite {
+		return append(ConnectionScopesWithDrive(calendarWrite, mailModify, freeBusy, contacts, false), DriveWriteScope)
+	}
+	return ConnectionScopesWithDrive(calendarWrite, mailModify, freeBusy, contacts, driveReadonly)
 }
 
 func Scopes() []string { return ProfileScopes(false, false) }

@@ -15,6 +15,18 @@ import (
 	"golang.org/x/oauth2/google"
 )
 
+func TestDriveWriteRequiresFreshConsentBeforeClientRead(t *testing.T) {
+	a, _, store := fixture(t)
+	ctx := context.Background()
+	acct := accounts.Account{Name: "personal", Email: "person@example.test"}
+	if err := accounts.Add(ctx, a.RegistryPath, acct); err != nil {
+		t.Fatal(err)
+	}
+	err := a.Run(ctx, []string{"auth", "login", "--account", "personal", "--profile", "gmail-calendar-read", "--drive-write"})
+	if err == nil || !strings.Contains(err.Error(), "--reauth") || store.calls != 0 {
+		t.Fatal("write scope did not require fresh consent", err)
+	}
+}
 func TestDriveRequiresOptInAndPreservesOtherScopes(t *testing.T) {
 	a, _, store := fixture(t)
 	ctx := context.Background()
@@ -47,6 +59,31 @@ func TestDriveRequiresOptInAndPreservesOtherScopes(t *testing.T) {
 		if !strings.Contains(scopes, s) {
 			t.Fatal("lost scope", s)
 		}
+	}
+}
+func TestDriveWriteConnectionRequiresReadEntitlementAndPreservesScopes(t *testing.T) {
+	a, _, _ := fixture(t)
+	acct := accounts.Account{Name: "personal", Email: "person@example.test"}
+	cfg := json.RawMessage(`{"installed":{"client_id":"synthetic.apps.googleusercontent.com","client_secret":"SYNTHETIC_SECRET","auth_uri":"` + google.Endpoint.AuthURL + `","token_uri":"` + google.Endpoint.TokenURL + `","redirect_uris":["http://localhost"]}}`)
+	path := filepath.Join(filepath.Dir(a.RegistryPath), "connections", "personal.json")
+	conn := Connection{Ready: true, Client: cfg, Contacts: true, CalendarFreeBusy: true, DriveWrite: true}
+	if err := localstore.Write(path, conn); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := a.connection(acct); err == nil {
+		t.Fatal("invalid inconsistent connection accepted")
+	}
+	conn.DriveReadonly = true
+	if err := localstore.Write(path, conn); err != nil {
+		t.Fatal(err)
+	}
+	_, config, err := a.connection(acct)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scopes := " " + strings.Join(config.Scopes, " ") + " "
+	if !strings.Contains(scopes, " "+auth.DriveWriteScope+" ") || strings.Contains(scopes, " "+auth.DriveReadonlyScope+" ") || !strings.Contains(scopes, auth.ContactsScope) || !strings.Contains(scopes, auth.CalendarFreeBusyScope) {
+		t.Fatal("incorrect requested scopes")
 	}
 }
 func TestDriveInvalidInputBeforeCredentials(t *testing.T) {
