@@ -15,6 +15,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/sys/unix"
 )
@@ -51,15 +53,47 @@ func (r SnapshotRef) Validate() error {
 }
 
 type snapshotMeta struct {
-	Kind        string    `json:"kind"`
-	ID          string    `json:"id"`
-	SHA256      string    `json:"sha256"`
-	Size        int64     `json:"size"`
-	Created     time.Time `json:"created"`
-	RetainUntil time.Time `json:"retain_until"`
+	Kind        string     `json:"kind"`
+	ID          string     `json:"id"`
+	SHA256      string     `json:"sha256"`
+	Size        int64      `json:"size"`
+	Created     time.Time  `json:"created"`
+	RetainUntil time.Time  `json:"retain_until"`
+	SourcePath  string     `json:"source_path,omitempty"`
+	SourceMtime *time.Time `json:"source_mtime,omitempty"`
 }
 
 func (m snapshotMeta) ref() SnapshotRef { return SnapshotRef{ID: m.ID, SHA256: m.SHA256, Size: m.Size} }
+
+const snapshotSourcePathMax = 4096
+
+func validSourcePath(p string) bool {
+	if len(p) > snapshotSourcePathMax || !utf8.ValidString(p) || !filepath.IsAbs(p) || filepath.Clean(p) != p || p == "/" {
+		return false
+	}
+	for _, r := range p {
+		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
+}
+
+// provenanceValid accepts legacy metadata without provenance; present fields must be well formed.
+func (m snapshotMeta) provenanceValid() bool {
+	if m.SourcePath == "" {
+		return m.SourceMtime == nil
+	}
+	return validSourcePath(m.SourcePath) && (m.SourceMtime == nil || !m.SourceMtime.IsZero())
+}
+
+// SnapshotProvenance is advisory capture-time context for previews only. It is not part of
+// SnapshotRef or any plan hash, proves nothing about the source now, and is never used to reopen it.
+type SnapshotProvenance struct {
+	SourcePath  string     `json:"source_path"`
+	CapturedAt  time.Time  `json:"captured_at"`
+	SourceMtime *time.Time `json:"source_mtime,omitempty"`
+}
 
 // SnapshotStore keeps private upload snapshots referenced by plans as an immutable SnapshotRef.
 //
@@ -95,7 +129,7 @@ func (s SnapshotStore) meta(id string) (snapshotMeta, error) {
 	if err := Read(s.file(id, ".meta"), &m); err != nil {
 		return m, err
 	}
-	if m.Kind != snapshotKind || m.ID != id || m.ref().Validate() != nil || m.Created.IsZero() || m.RetainUntil.Before(m.Created) || m.RetainUntil.After(m.Created.Add(SnapshotMaxRetention)) {
+	if m.Kind != snapshotKind || m.ID != id || m.ref().Validate() != nil || m.Created.IsZero() || m.RetainUntil.Before(m.Created) || m.RetainUntil.After(m.Created.Add(SnapshotMaxRetention)) || !m.provenanceValid() {
 		return m, errSnapshotMeta
 	}
 	return m, nil
@@ -255,7 +289,10 @@ func (s SnapshotStore) Create(ctx context.Context, path string) (SnapshotRef, er
 	ref.Size = n
 	ref.SHA256 = hex.EncodeToString(h.Sum(nil))
 	now := s.now()
-	m := snapshotMeta{Kind: snapshotKind, ID: ref.ID, SHA256: ref.SHA256, Size: n, Created: now, RetainUntil: now.Add(SnapshotPendingTTL)}
+	m := snapshotMeta{Kind: snapshotKind, ID: ref.ID, SHA256: ref.SHA256, Size: n, Created: now, RetainUntil: now.Add(SnapshotPendingTTL), SourcePath: path}
+	if mt := info.ModTime().UTC(); !mt.IsZero() {
+		m.SourceMtime = &mt
+	}
 	if snapshotBeforeCommit != nil {
 		snapshotBeforeCommit()
 	}
@@ -355,10 +392,28 @@ func (s SnapshotStore) Retain(ctx context.Context, lease *SnapshotLease, until t
 // SnapshotLease holds verified bytes plus a shared flock that keeps cleanup away until Release.
 // Acquire before plans.Execute so a missing or tampered snapshot never consumes the one attempt.
 type SnapshotLease struct {
-	Ref  SnapshotRef
-	Data []byte
-	f    *os.File
-	dir  string
+	Ref        SnapshotRef
+	Data       []byte
+	f          *os.File
+	dir        string
+	provenance *SnapshotProvenance
+}
+
+// Provenance returns the advisory capture-time source recorded with the leased snapshot.
+// Legacy snapshots without a recorded source fail closed; show a fresh preview instead.
+func (l *SnapshotLease) Provenance() (SnapshotProvenance, error) {
+	if l == nil || l.f == nil {
+		return SnapshotProvenance{}, errors.New("snapshot provenance requires an active lease")
+	}
+	if l.provenance == nil {
+		return SnapshotProvenance{}, errors.New("snapshot provenance unavailable; create a fresh preview")
+	}
+	p := *l.provenance
+	if p.SourceMtime != nil {
+		mt := *p.SourceMtime
+		p.SourceMtime = &mt
+	}
+	return p, nil
 }
 
 func (l *SnapshotLease) Release() {
@@ -369,6 +424,7 @@ func (l *SnapshotLease) Release() {
 	l.f.Close()
 	l.f = nil
 	l.Data = nil
+	l.provenance = nil
 }
 
 func (s SnapshotStore) Acquire(ctx context.Context, ref SnapshotRef) (*SnapshotLease, error) {
@@ -396,6 +452,9 @@ func (s SnapshotStore) Acquire(ctx context.Context, ref SnapshotRef) (*SnapshotL
 			return err
 		}
 		lease = &SnapshotLease{Ref: ref, Data: data, f: f, dir: s.Dir}
+		if m.SourcePath != "" {
+			lease.provenance = &SnapshotProvenance{SourcePath: m.SourcePath, CapturedAt: m.Created, SourceMtime: m.SourceMtime}
+		}
 		return nil
 	})
 	return lease, err

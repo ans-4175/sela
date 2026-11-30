@@ -33,6 +33,11 @@ type SnapshotLease struct {
 	Ref  SnapshotRef
 	Data []byte
 }
+type SnapshotProvenance struct {
+	SourcePath  string     `json:"source_path"`
+	CapturedAt  time.Time  `json:"captured_at"`
+	SourceMtime *time.Time `json:"source_mtime,omitempty"`
+}
 type SnapshotSkip struct {
 	ID     string `json:"id"`
 	Reason string `json:"reason"`
@@ -45,6 +50,9 @@ type SnapshotCleanup struct {
 }
 
 func (*SnapshotLease) Release() {}
+func (*SnapshotLease) Provenance() (SnapshotProvenance, error) {
+	return SnapshotProvenance{}, errSnapshotWindows
+}
 func (SnapshotStore) Create(context.Context, string) (SnapshotRef, error) {
 	return SnapshotRef{}, errSnapshotWindows
 }

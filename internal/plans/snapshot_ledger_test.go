@@ -3,6 +3,7 @@
 package plans
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -145,5 +146,66 @@ func TestSnapshotRetainFailureKeepsPlanNoWrite(t *testing.T) {
 	}
 	if got, err := s.Load(ctx, p.Scope.ID); err != nil || got.State != "prepared" || got.AttemptedAt != nil {
 		t.Fatal("prepared plan changed", got.State, err)
+	}
+}
+
+func TestSnapshotProvenanceOutsidePlanHash(t *testing.T) {
+	ctx := context.Background()
+	s := store(t)
+	now := time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC)
+	s.Now = func() time.Time { return now }
+	snaps := localstore.SnapshotStore{Dir: filepath.Join(s.Dir, "snapshots"), Now: s.Now}
+	const marker = "plan-prov-marker-91c2"
+	srcDir := filepath.Join(filepath.Dir(s.Dir), marker)
+	if err := os.MkdirAll(srcDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(srcDir, "upload.bin")
+	if err := os.WriteFile(src, []byte("approved"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ref, err := snaps.Create(ctx, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lease, err := snaps.Acquire(ctx, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prov, err := lease.Provenance()
+	if err != nil || prov.SourcePath != src {
+		t.Fatal("preview provenance unavailable", err)
+	}
+	p, err := s.Create(ctx, fixture, "mail.send", map[string]any{"snapshot": ref})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = snaps.Retain(ctx, lease, p.Scope.Expires.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	lease.Release()
+	raw, _ := os.ReadFile(filepath.Join(s.Dir, p.Scope.ID+".json"))
+	if bytes.Contains(raw, []byte(marker)) || bytes.Contains(p.Scope.Payload, []byte("source")) {
+		t.Fatal("plan contains snapshot provenance")
+	}
+	if err = os.RemoveAll(srcDir); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Approve(ctx, p.Scope.ID, fixture, ChatApproval{PlanHash: p.Hash, UserStatement: "Synthetic user approval"}); err != nil {
+		t.Fatal(err)
+	}
+	exec, err := snaps.Acquire(ctx, ref)
+	if err != nil {
+		t.Fatal("execution depends on the original source path", err)
+	}
+	defer exec.Release()
+	got, err := s.Execute(ctx, p.Scope.ID, fixture, func(pl Plan) (json.RawMessage, error) {
+		if string(exec.Data) != "approved" {
+			t.Fatal("execute bytes differ from snapshot")
+		}
+		return json.RawMessage(`{"ok":true}`), nil
+	})
+	if err != nil || got.State != "succeeded" || got.Hash != p.Hash || got.Hash != Digest(got.Scope) {
+		t.Fatal("plan hash or state changed", err)
 	}
 }
