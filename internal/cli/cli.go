@@ -305,7 +305,23 @@ func (a *App) Run(ctx context.Context, args []string) error {
 			if e = readInput(file, &in); e != nil {
 				return e
 			}
-			payload, e := actions.BuildMail(account, in)
+			var payload actions.Mail
+			if in.ReplyToMessage != "" {
+				if action != "send" {
+					return errors.New("threaded drafts are not supported")
+				}
+				client, _, err := a.client(ctx, account)
+				if err != nil {
+					return err
+				}
+				parent, err := client.MailParent(ctx, in.ReplyToMessage)
+				if err != nil {
+					return err
+				}
+				payload, e = actions.BuildThreadMail(account, in, parent)
+			} else {
+				payload, e = actions.BuildMail(account, in)
+			}
 			if e != nil {
 				return e
 			}

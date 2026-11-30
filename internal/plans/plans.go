@@ -198,6 +198,9 @@ func (s Store) Execute(ctx context.Context, id string, a accounts.Account, perfo
 			p.Result = response
 		} else {
 			p.Result = safeDriveUnknownReceipt(p.Scope.Action, p.Scope.Payload, response)
+			if p.Scope.Action == "mail.send" {
+				p.Result = safeMailUnknownReceipt(p, response)
+			}
 		}
 		if err = localstore.Write(path, p); err != nil {
 			return errors.New("cannot persist result; outcome unknown, do not retry")

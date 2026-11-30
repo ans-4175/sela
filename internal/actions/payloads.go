@@ -24,12 +24,13 @@ type AttachmentInput struct {
 	Path string `json:"path"`
 }
 type MailInput struct {
-	To          []string          `json:"to"`
-	Cc          []string          `json:"cc,omitempty"`
-	Bcc         []string          `json:"bcc,omitempty"`
-	Subject     string            `json:"subject"`
-	Body        string            `json:"body"`
-	Attachments []AttachmentInput `json:"attachments,omitempty"`
+	To             []string          `json:"to"`
+	Cc             []string          `json:"cc,omitempty"`
+	Bcc            []string          `json:"bcc,omitempty"`
+	Subject        string            `json:"subject"`
+	Body           string            `json:"body"`
+	Attachments    []AttachmentInput `json:"attachments,omitempty"`
+	ReplyToMessage string            `json:"reply_to_message,omitempty"`
 }
 type Attachment struct {
 	Name   string `json:"name"`
@@ -46,6 +47,7 @@ type Mail struct {
 	Attachments []Attachment `json:"attachments,omitempty"`
 	Raw         string       `json:"raw_base64url"`
 	RawSHA256   string       `json:"raw_sha256"`
+	Thread      *MailThread  `json:"thread,omitempty"`
 }
 
 func hash(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
@@ -54,6 +56,23 @@ func ValidateAddress(s string) bool {
 	return e == nil && a.Address == s && !strings.ContainsAny(s, "\r\n\x00")
 }
 func BuildMail(a accounts.Account, in MailInput) (Mail, error) {
+	if in.ReplyToMessage != "" {
+		return Mail{}, errors.New("thread metadata required for reply")
+	}
+	return buildMail(a, in, nil)
+}
+func BuildThreadMail(a accounts.Account, in MailInput, parent MailParent) (Mail, error) {
+	thread, err := BuildMailThread(parent)
+	if err != nil {
+		return Mail{}, err
+	}
+	if in.ReplyToMessage != parent.MessageID || (in.Subject != "" && in.Subject != thread.Subject) {
+		return Mail{}, errors.New("reply target or subject mismatch")
+	}
+	in.Subject = thread.Subject
+	return buildMail(a, in, &thread)
+}
+func buildMail(a accounts.Account, in MailInput, thread *MailThread) (Mail, error) {
 	m := Mail{From: a.Email, To: in.To, Cc: in.Cc, Bcc: in.Bcc, Subject: in.Subject, Body: in.Body}
 	if a.Validate() != nil || len(in.To)+len(in.Cc)+len(in.Bcc) == 0 || len(in.To)+len(in.Cc)+len(in.Bcc) > 100 || len(in.Subject) > 998 || strings.ContainsAny(in.Subject, "\r\n\x00") || !utf8.ValidString(in.Body) || len(in.Body) > 1<<20 || len(in.Attachments) > 10 {
 		return m, errors.New("invalid mail payload/size")
@@ -80,6 +99,14 @@ func BuildMail(a accounts.Account, in MailInput) (Mail, error) {
 		}
 	}
 	fmt.Fprintf(&raw, "Subject: %s\r\nMessage-ID: <%s@sela.local>\r\nMIME-Version: 1.0\r\n", mime.QEncoding.Encode("utf-8", in.Subject), hex.EncodeToString(random))
+	if thread != nil {
+		fmt.Fprintf(&raw, "In-Reply-To: %s\r\nReferences:", thread.InReplyTo)
+		for _, id := range strings.Fields(thread.References) {
+			fmt.Fprintf(&raw, "\r\n %s", id)
+		}
+		raw.WriteString("\r\n")
+		m.Thread = thread
+	}
 	var parts bytes.Buffer
 	writer := multipart.NewWriter(&parts)
 	fmt.Fprintf(&raw, "Content-Type: multipart/mixed; boundary=%q\r\n\r\n", writer.Boundary())
@@ -146,6 +173,11 @@ func (m Mail) Validate(a accounts.Account) error {
 	raw, e := base64.RawURLEncoding.DecodeString(m.Raw)
 	if e != nil || hash(raw) != m.RawSHA256 || m.From != a.Email || len(raw) == 0 {
 		return errors.New("mail snapshot integrity/account mismatch")
+	}
+	if m.Thread != nil {
+		if err := validateThreadMail(m, raw); err != nil {
+			return err
+		}
 	}
 	return nil
 }

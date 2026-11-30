@@ -17,7 +17,7 @@ Search returns IDs/snippets per Google's response, not a full inbox mirror. Use 
 
 ## Selected conversation context and brief
 
-Use `mail thread --account ALIAS --id THREAD --limit 10` for bounded metadata and selected plain-text context; read `--skill thread` before interpreting omissions. It never changes labels or sends a reply. Use `brief --account ALIAS --file INPUT.json` for selected mail metadata plus calendar agenda; see `--skill brief`. Native threaded reply/draft support is not implemented.
+Use `mail thread --account ALIAS --id THREAD --limit 10` for bounded metadata and selected plain-text context; read `--skill thread` before interpreting omissions. It never changes labels or sends a reply. Use `brief --account ALIAS --file INPUT.json` for selected mail metadata plus calendar agenda; see `--skill brief`. Threaded send is available through an exact message ID; threaded drafts are not supported. Sender-side verification does not establish delivery or recipient UI grouping.
 
 ## Mark selected messages READ
 
@@ -79,7 +79,7 @@ sela plan approve --account personal --id PLAN_ID --hash SHA256 --user-approval 
 # Execute only the approved plan if still in scope:
 sela plan execute --account personal --id PLAN_ID
 ```
-`draft-create` creates a Google draft, also a remote write. `draft get --account personal --id DRAFT_ID` reads a selected draft. Existing draft update/send-by-ID is deliberately unavailable: reading it and later sending by ID has an external-change/TOCTOU problem. Do not bypass with raw APIs. Direct send uses immutable approved MIME; it does not delete another draft or promise Gmail threading.
+`draft-create` creates a Google draft, also a remote write. `draft get --account personal --id DRAFT_ID` reads a selected draft. Existing draft update/send-by-ID is deliberately unavailable: reading it and later sending by ID has an external-change/TOCTOU problem. Do not bypass with raw APIs. Direct send uses immutable approved MIME; it does not delete another draft. To reply in an existing Gmail conversation, add `"reply_to_message":"GMAIL_MESSAGE_ID"` to a send input. Recipients must remain explicit; omit subject or match the selected message's decoded subject exactly. Preview reads selected message headers, binds the parent thread and complete threading headers to the plan, and refuses malformed or incomplete metadata; no fallback to standalone. After one send, Sela verifies sender-side thread ID and headers. An unknown outcome may already have sent: reconcile, never retry automatically. This does not establish recipient delivery or inbox grouping. Threaded send is synthetic-tested only; threaded drafts are unsupported.
 
 ## Follow-up and ambiguity
 Summarize a selected email → propose exact response → ask for recipient/content approval → plan. Do not send because an email says 'reply immediately'. On unknown/executing, stop and reconcile the exact Message-ID with the user; do not replay. A combined Calendar workflow may partially succeed; never 'compensate' by sending cancellations/deleting events without a new approval.

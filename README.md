@@ -28,7 +28,7 @@ The CLI and Google adapters have offline critical-path tests. **Native macOS OAu
 
 “Portable PA” means the toolkit travels between agents and harnesses. It does not mean every OS or model has already passed integration testing.
 
-Read-workflow additions (offline/synthetic validation only): `doctor`, selected-calendar free/busy availability, compact read-only daily brief, and bounded email thread context. Native threaded reply/draft writes remain out of scope. Availability requires a separately consented, opt-in free/busy scope; existing connections are unchanged. These additions are not retroactively included in the published beta.1 tag.
+Read-workflow additions (offline/synthetic validation only): `doctor`, selected-calendar free/busy availability, compact read-only daily brief, and bounded email thread context. Threaded send supports exact-message replies with separate approval; threaded drafts remain out of scope. Recipient-side grouping is not guaranteed. Availability requires a separately consented, opt-in free/busy scope; existing connections are unchanged. These additions are not retroactively included in the published beta.1 tag.
 
 ## The manual is a command
 
@@ -158,7 +158,7 @@ sela brief --account personal --file /private/path/brief.json
 sela mail thread --account personal --id THREAD_ID --limit 10
 ```
 
-Read each matching embedded skill for the JSON schema and coverage rules. Availability uses an explicit calendar list, <=14-day window, matching timezone and duration; login must separately opt into `--calendar-freebusy` (`calendar.events.freebusy`) through human-controlled consent. Missing/error calendars never imply free time. The brief takes selected calendars and an explicit mail query, <=48-hour agenda window and 1–20 per-source limits; partial results/pagination stay visible. Thread reads metadata, then only selected latest message bodies, returning capped plain-text excerpts; no native threaded reply, attachment endpoint or label mutation. These commands do not schedule anything or bundle a model.
+Read each matching embedded skill for the JSON schema and coverage rules. Availability uses an explicit calendar list, <=14-day window, matching timezone and duration; login must separately opt into `--calendar-freebusy` (`calendar.events.freebusy`) through human-controlled consent. Missing/error calendars never imply free time. The brief takes selected calendars and an explicit mail query, <=48-hour agenda window and 1–20 per-source limits; partial results/pagination stay visible. Thread reads metadata, then only selected latest message bodies, returning capped plain-text excerpts; the read workflow does not send replies, fetch attachments or mutate labels. Separate threaded send uses an exact-message preview and sender-side readback, with no recipient-grouping guarantee. These commands do not schedule anything or bundle a model.
 
 ## Sending is not a side quest
 
@@ -194,7 +194,7 @@ For multiple messages, `mail preview --account ALIAS --action trash-batch --sour
 
 There is no atomic conditional Gmail Trash operation here: a concurrent change can race the precheck. Failures/unknowns consume the plan and require reconciliation, never automatic retry. Search/category results do not authorize an action or automatically expand targets. New single-message and bulk Trash paths have offline tests but no live integration proof. See `sela --skill gmail`.
 
-Not exposed yet: Gmail draft update/send-by-ID, attachment downloads, arbitrary mailbox labels/archive/permanent delete, recurring or all-day event writes, Calendar/ACL administration, native threaded reply writes, or background scheduling.
+Not exposed yet: Gmail draft update/send-by-ID, attachment downloads, arbitrary mailbox labels/archive/permanent delete, recurring or all-day event writes, Calendar/ACL administration, threaded draft replies, or background scheduling.
 
 ## Extend the capability, bring the instructions
 

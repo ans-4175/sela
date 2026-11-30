@@ -25,6 +25,7 @@ import (
 
 type Clients struct {
 	mail           *gmail.Service
+	writeMail      *gmail.Service
 	readMail       *gmail.Service
 	calendar       *calendar.Service
 	readCalendar   *calendar.Service
@@ -66,6 +67,10 @@ func New(ctx context.Context, source oauth2.TokenSource) (*Clients, error) {
 	protocols.SetHTTP1(true)
 	single.Protocols = protocols
 	clients.writeDriveHTTP = &http.Client{Transport: boundedReadTransport{base: &oauth2.Transport{Source: source, Base: single}}, Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	clients.writeMail, err = gmail.NewService(ctx, option.WithHTTPClient(clients.writeDriveHTTP))
+	if err != nil {
+		return nil, errors.New("cannot initialize one-shot Gmail client")
+	}
 	return clients, nil
 }
 func NewWithHTTP(ctx context.Context, c *http.Client) (*Clients, error) {
@@ -119,7 +124,11 @@ func NewWithHTTP(ctx context.Context, c *http.Client) (*Clients, error) {
 	if err != nil {
 		return nil, errors.New("cannot initialize Drive content reads")
 	}
-	return &Clients{mail: g, calendar: cal, identity: id, readMail: reads, readCalendar: readCal, people: contacts, readPeople: readContacts, readDrive: readDrive, contentDrive: contentDrive, readDriveHTTP: &driveMetadataClient, writeDriveHTTP: &driveMetadataClient}, nil
+	writeMail, err := gmail.NewService(ctx, option.WithHTTPClient(&driveMetadataClient))
+	if err != nil {
+		return nil, errors.New("cannot initialize one-shot Gmail client")
+	}
+	return &Clients{mail: g, writeMail: writeMail, calendar: cal, identity: id, readMail: reads, readCalendar: readCal, people: contacts, readPeople: readContacts, readDrive: readDrive, contentDrive: contentDrive, readDriveHTTP: &driveMetadataClient, writeDriveHTTP: &driveMetadataClient}, nil
 }
 func safe(err error) error {
 	if err == nil {
@@ -244,6 +253,12 @@ func (c *Clients) Perform(ctx context.Context, p plans.Plan) (json.RawMessage, e
 		var m actions.Mail
 		if json.Unmarshal(p.Scope.Payload, &m) != nil || m.Validate(p.Scope.Account) != nil {
 			return nil, errors.New("invalid immutable mail snapshot")
+		}
+		if m.Thread != nil {
+			if p.Scope.Action != "mail.send" {
+				return nil, errors.New("threaded drafts unsupported")
+			}
+			return c.performThreadMail(ctx, p, m)
 		}
 		message := &gmail.Message{Raw: m.Raw}
 		if p.Scope.Action == "mail.send" {

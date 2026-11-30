@@ -1,6 +1,6 @@
 # Understand a selected email conversation
 
-This capability is **read-only**. Native threaded reply/draft creation is deliberately out of scope for this phase; existing exact-snapshot send does not promise threading. No mark-read, reply-all or recipient inference is authorized by reading a thread.
+Thread reading is **read-only**. Threaded send uses a separate exact-message preview and approval; see `--skill gmail`. Threaded drafts remain unavailable. No mark-read, reply-all or recipient inference is authorized by reading a thread. Recipient-side grouping is not guaranteed.
 
 1. Confirm explicit account and bounded search/message selection. Take the thread ID from a real selected message/search result; do not confuse it with a message ID or invent one.
 2. Read selected conversation context:

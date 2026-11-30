@@ -68,7 +68,7 @@ Drive Docs default to text; PDF is explicit; Sheets CSV includes first sheet onl
 Contact writes require review and exact plan approval; changed field arrays replace entire lists. See --skill contacts.
 Doctor is offline; keyring inspection requires --account plus --credential-check, never refreshes.
 Brief/thread/availability are bounded reads, not writes/standing schedules. See their skill topics.
-Thread is read-only: native threaded replies/drafts remain unavailable; omitted context is explicit.
+Thread reading is read-only; exact-message threaded send uses a separately approved preview. Threaded drafts unavailable.
 mail get --mark-read returns content plus a prepared READ plan; no label changes before approval.
 Bulk READ accepts 1-20 unique message IDs, skips already-read messages, never whole threads/queries.
 Trash accepts one ID or a batch of 1-500 explicit IDs; batch is one source/category, one write per ID.
