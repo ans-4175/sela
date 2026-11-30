@@ -1,13 +1,15 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"strings"
 	"testing"
 )
 
 func TestDriveSkillRequestConsentAndTrashConfirmation(t *testing.T) {
-	app, out, _ := fixture(t)
+	out := &bytes.Buffer{}
+	app := &App{Out: out}
 	if err := app.Run(context.Background(), []string{"--skill", "drive"}); err != nil {
 		t.Fatal(err)
 	}
