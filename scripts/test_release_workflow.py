@@ -53,6 +53,7 @@ class ReleaseSourceBinding(unittest.TestCase):
         self.assertEqual(command.count('--prerelease --latest=false'), 1)
         self.assertIn("obj['sha'] == os.environ['EXPECTED_COMMIT']", section)
 
+    @unittest.skipIf(os.name == 'nt', 'publisher shell runs on Ubuntu; shell branch tested on Unix CI')
     def test_stable_and_prerelease_flags(self):
         section = WORKFLOW.read_text().split('name: Publish on GitHub Releases only', 1)[1]
         command = 'if [[ "${RELEASE_TAG%%+*}"' + section.split('if [[ "${RELEASE_TAG%%+*}"', 1)[1]
