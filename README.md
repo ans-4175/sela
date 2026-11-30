@@ -113,9 +113,11 @@ Selected-message mark-read and Trash require the separately consented `--mail-mo
 
 Tokens stay in the native OS keyring, with **no plaintext fallback**. Private client configuration, account metadata, and approval plans live under `$XDG_CONFIG_HOME/sela` or `~/.config/sela` on the current Unix implementation. Refresh is on demand and serialized per account across processes. `auth status` checks local credential presence; `auth logout` removes the local credential, not a claimed remote revocation.
 
-## Google Drive (read-only opt-in)
+## Google Drive (explicit opt-ins)
 
-Drive search, metadata, bounded content reads and storage audit require explicit `--drive-readonly --reauth` and Google consent. No Drive write, trash or restore is exposed. Docs export as text by default or PDF explicitly; Sheets CSV contains only the first sheet. Binary downloads require an explicit safe output path. Results can be incomplete and account quota may include other products. See `sela --skill drive` and [setup](docs/setup-google.md). This feature has synthetic/offline tests only; it has not been live-validated.
+`--drive-readonly --reauth` enables bounded search, metadata, content reads and storage audit. `--drive-write --reauth` requests Google's broader full Drive scope and adds exact-plan-approved rename, move, folder creation, new-file upload, Trash/restore and selected sharing changes. The Google permission is broader than Sela's surface: no content overwrite, permanent delete, empty Trash, ownership transfer, folder move/trash/restore or folder sharing is exposed. Link access requires a separate explicit user decision. Re-reads cannot eliminate races; unknown outcomes must be reconciled, never retried automatically.
+
+Docs export as text by default or PDF explicitly; Sheets CSV contains only the first sheet. Uploads are limited to 50 MB using one multipart request or one resumable session plus one PUT. Session URLs are secret and may remain valid at Google after local expiry. Results may be incomplete, and account quota may include other products. See `sela --skill drive` and [setup](docs/setup-google.md). A bounded Drive audit has limited live read evidence on one account; Drive writes and other read paths have synthetic/offline evidence only.
 
 ## Google Contacts (opt-in)
 

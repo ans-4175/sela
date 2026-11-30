@@ -88,7 +88,7 @@ func (s Store) Create(ctx context.Context, a accounts.Account, action string, pa
 		return p, errors.New("explicit valid plan account required")
 	}
 	switch action {
-	case "mail.send", "mail.mark-read", "mail.trash", "mail.trash-batch", "draft.create", "calendar.create", "calendar.update", "calendar.delete", "contacts.create", "contacts.update":
+	case "mail.send", "mail.mark-read", "mail.trash", "mail.trash-batch", "draft.create", "calendar.create", "calendar.update", "calendar.delete", "contacts.create", "contacts.update", "drive.rename", "drive.move", "drive.trash", "drive.restore", "drive.mkdir", "drive.upload", "drive.share-grant", "drive.share-role", "drive.share-revoke":
 	default:
 		return p, errors.New("unsupported plan action")
 	}
@@ -196,6 +196,8 @@ func (s Store) Execute(ctx context.Context, id string, a accounts.Account, perfo
 		if callErr == nil {
 			p.State = "succeeded"
 			p.Result = response
+		} else {
+			p.Result = safeDriveUnknownReceipt(p.Scope.Action, p.Scope.Payload, response)
 		}
 		if err = localstore.Write(path, p); err != nil {
 			return errors.New("cannot persist result; outcome unknown, do not retry")

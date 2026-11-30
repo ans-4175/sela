@@ -6,9 +6,18 @@ import (
 	"errors"
 	"github.com/ans-4175/sela/internal/accounts"
 	"github.com/ans-4175/sela/internal/actions"
+	"github.com/ans-4175/sela/internal/localstore"
 	"github.com/ans-4175/sela/internal/plans"
 	"time"
 )
+
+func isDriveWriteAction(action string) bool {
+	switch action {
+	case "drive.rename", "drive.move", "drive.trash", "drive.restore", "drive.mkdir", "drive.upload", "drive.share-grant", "drive.share-role", "drive.share-revoke":
+		return true
+	}
+	return false
+}
 
 func (a *App) planCommand(ctx context.Context, cmd string, account accounts.Account, id string, approval plans.ChatApproval) error {
 	store, e := a.planStore()
@@ -35,7 +44,7 @@ func (a *App) planCommand(ctx context.Context, cmd string, account accounts.Acco
 		}
 		return encode(a.Out, p)
 	}
-	if p.State != "approved" || !time.Now().Before(p.Scope.Expires) {
+	if p.State != "approved" || p.AttemptedAt != nil || !time.Now().Before(p.Scope.Expires) {
 		return errors.New("plan must be approved, unattempted and unexpired before credential/API access")
 	}
 	if p.Scope.Action == "mail.mark-read" || p.Scope.Action == "mail.trash" || p.Scope.Action == "mail.trash-batch" {
@@ -52,6 +61,31 @@ func (a *App) planCommand(ctx context.Context, cmd string, account accounts.Acco
 			return err
 		}
 	}
+	var lease *localstore.SnapshotLease
+	if isDriveWriteAction(p.Scope.Action) {
+		conn, _, err := a.connection(account)
+		if err != nil {
+			return err
+		}
+		if !conn.DriveWrite {
+			return errors.New("Drive write requires explicit --drive-write consent; nothing attempted")
+		}
+		if p.Scope.Action == "drive.upload" {
+			var create actions.DriveCreatePlan
+			if json.Unmarshal(p.Scope.Payload, &create) != nil || create.Validate(account, p.Scope.Action) != nil || create.Snapshot == nil {
+				return errors.New("invalid upload plan; nothing attempted")
+			}
+			snapshots, err := a.driveSnapshots()
+			if err != nil {
+				return err
+			}
+			lease, err = snapshots.Acquire(ctx, *create.Snapshot)
+			if err != nil {
+				return err
+			}
+			defer lease.Release()
+		}
+	}
 	client, conn, e := a.client(ctx, account)
 	if e != nil {
 		return e
@@ -61,6 +95,9 @@ func (a *App) planCommand(ctx context.Context, cmd string, account accounts.Acco
 	}
 	if (p.Scope.Action == "contacts.create" || p.Scope.Action == "contacts.update") && !conn.Contacts {
 		return errors.New("contacts consent changed; nothing attempted")
+	}
+	if isDriveWriteAction(p.Scope.Action) && !conn.DriveWrite {
+		return errors.New("Drive write consent changed; nothing attempted")
 	}
 	if (p.Scope.Action == "calendar.create" || p.Scope.Action == "calendar.update" || p.Scope.Action == "calendar.delete") && !conn.CalendarWrite {
 		return errors.New("calendar write profile was not explicitly consented; nothing attempted")
@@ -79,7 +116,24 @@ func (a *App) planCommand(ctx context.Context, cmd string, account accounts.Acco
 		}
 		return encode(a.Out, result)
 	}
-	result, e := store.Execute(ctx, id, account, func(p plans.Plan) (json.RawMessage, error) { return client.Perform(ctx, p) })
+	result, e := store.Execute(ctx, id, account, func(p plans.Plan) (json.RawMessage, error) {
+		if p.Scope.Action == "drive.upload" {
+			if lease == nil {
+				return nil, errors.New("upload snapshot lease missing")
+			}
+			return client.DrivePerformCreate(ctx, p, lease.Data)
+		}
+		if p.Scope.Action == "drive.mkdir" {
+			return client.DrivePerformCreate(ctx, p, nil)
+		}
+		if p.Scope.Action == "drive.rename" || p.Scope.Action == "drive.move" || p.Scope.Action == "drive.trash" || p.Scope.Action == "drive.restore" {
+			return client.DrivePerformChange(ctx, p)
+		}
+		if p.Scope.Action == "drive.share-grant" || p.Scope.Action == "drive.share-role" || p.Scope.Action == "drive.share-revoke" {
+			return client.DrivePerformShare(ctx, p)
+		}
+		return client.Perform(ctx, p)
+	})
 	if e != nil {
 		return e
 	}

@@ -42,6 +42,22 @@ func (a *App) driveCommand(ctx context.Context, account accounts.Account, cmd, q
 			return err
 		}
 		return encode(a.Out, map[string]any{"account": account, "untrusted_remote_data": true, "data": result})
+	case "trash-list":
+		result, err := client.DriveTrashList(ctx, page, limit)
+		if err != nil {
+			return err
+		}
+		return encode(a.Out, map[string]any{"account": account, "untrusted_remote_data": true, "data": result, "warning": "Trash may be permanently cleared by retention policies; listing does not guarantee recovery."})
+	case "permissions":
+		file, err := client.DriveMetadata(ctx, id)
+		if err != nil {
+			return err
+		}
+		permissions, err := client.DrivePermissionsSnapshot(ctx, id)
+		if err != nil {
+			return err
+		}
+		return encode(a.Out, map[string]any{"account": account, "untrusted_remote_data": true, "file": file, "permissions": permissions, "warning": "Permission snapshots can contain private identities. Inherited or group access may be unknown; do not infer complete effective access."})
 	case "audit":
 		quota, err := client.DriveQuota(ctx)
 		if err != nil {

@@ -42,6 +42,8 @@ def main():
             assert metadata["version"] == args.expected_version
         scopes = json.loads(run("auth", "scopes"))
         assert scopes["granted"] is False and len(scopes["default"]) == 6
+        assert scopes["drive_write_opt_in"] == "https://www.googleapis.com/auth/drive"
+        assert scopes["drive_write_opt_in"] not in scopes["default"]
         diagnostic = json.loads(run("doctor"))
         assert diagnostic["credential_checked"] is False and diagnostic["network_used"] is False
         assert diagnostic["refresh_attempted"] is False

@@ -12,7 +12,7 @@ import (
 	"github.com/ans-4175/sela/internal/actions"
 )
 
-const driveChangeFields = "id,name,mimeType,version,parents,trashed,driveId,size,quotaBytesUsed,owners(emailAddress),capabilities(canRename,canMoveItemWithinDrive,canAddChildren,canTrash,canUntrash)"
+const driveChangeFields = "id,name,mimeType,version,parents,trashed,driveId,size,quotaBytesUsed,owners(emailAddress),capabilities(canRename,canMoveItemWithinDrive,canAddChildren,canTrash,canUntrash,canShare)"
 
 type driveChangeJSON struct {
 	ID         string   `json:"id"`
@@ -33,6 +33,7 @@ type driveChangeJSON struct {
 		CanAdd     *bool `json:"canAddChildren"`
 		CanTrash   *bool `json:"canTrash"`
 		CanUntrash *bool `json:"canUntrash"`
+		CanShare   *bool `json:"canShare"`
 	} `json:"capabilities"`
 }
 
@@ -75,6 +76,6 @@ func (c *Clients) DriveChangeMetadata(ctx context.Context, id string) (actions.D
 	if v.ID != id || v.Trashed == nil || v.Capabilities == nil || len(v.Owners) != 1 || v.Owners[0].Email == "" {
 		return out, errors.New("incomplete or mismatched Drive metadata; nothing attempted")
 	}
-	out = actions.DriveBefore{ID: v.ID, Name: v.Name, MIME: v.MIME, Version: v.Version, Parents: v.Parents, Trashed: v.Trashed, DriveID: v.DriveID, Size: v.Size, QuotaBytes: v.QuotaBytes, Owner: v.Owners[0].Email, CanRename: v.Capabilities.CanRename, CanMoveWithinDrive: v.Capabilities.CanMove, CanAddChildren: v.Capabilities.CanAdd, CanTrash: v.Capabilities.CanTrash, CanUntrash: v.Capabilities.CanUntrash}
+	out = actions.DriveBefore{ID: v.ID, Name: v.Name, MIME: v.MIME, Version: v.Version, Parents: v.Parents, Trashed: v.Trashed, DriveID: v.DriveID, Size: v.Size, QuotaBytes: v.QuotaBytes, Owner: v.Owners[0].Email, CanRename: v.Capabilities.CanRename, CanMoveWithinDrive: v.Capabilities.CanMove, CanAddChildren: v.Capabilities.CanAdd, CanTrash: v.Capabilities.CanTrash, CanUntrash: v.Capabilities.CanUntrash, CanShare: v.Capabilities.CanShare}
 	return out, nil
 }

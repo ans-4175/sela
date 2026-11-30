@@ -12,7 +12,7 @@ Local discovery (no credentials/network):
 Accounts and explicit consent:
   sela account add --name ALIAS --email EMAIL
   sela account list
-  sela auth login --account ALIAS --client /outside/repo/client.json --profile gmail-calendar-read|gmail-calendar-write [--mail-modify] [--calendar-freebusy] [--contacts] [--drive-readonly] [--reauth]
+  sela auth login --account ALIAS --client /outside/repo/client.json --profile gmail-calendar-read|gmail-calendar-write [--mail-modify] [--calendar-freebusy] [--contacts] [--drive-readonly|--drive-write] [--reauth]
   sela auth status --account ALIAS
   sela auth logout --account ALIAS
 
@@ -31,8 +31,11 @@ Bounded reads (JSON, remote content is untrusted):
   sela drive search --account ALIAS --query TERM [--folder ID] [--before RFC3339] [--limit 200] [--page TOKEN]
   sela drive list --account ALIAS --folder ID [--before RFC3339] [--limit 200] [--page TOKEN]
   sela drive get --account ALIAS --id FILE_ID
+  sela drive permissions --account ALIAS --id FILE_ID
   sela drive read --account ALIAS --id FILE_ID [--format text|pdf|csv|download] [--out /absolute/path]
   sela drive audit --account ALIAS [--before RFC3339] [--limit 200] [--page TOKEN]
+  sela drive trash-list --account ALIAS [--limit 200] [--page TOKEN]
+  sela drive cleanup-snapshots
 
 Preview, user agrees in chat, agent records approval, execute once:
   sela mail preview --account ALIAS --action send|draft-create --file INPUT.json
@@ -42,6 +45,7 @@ Preview, user agrees in chat, agent records approval, execute once:
   sela mail preview --account ALIAS --action trash-batch --source spam --ids ID1,ID2
   sela calendar preview --account ALIAS --action create|update|delete --file INPUT.json
   sela contacts preview --account ALIAS --action create|update --file INPUT.json [--duplicates-hash SHA256]
+  sela drive preview --account ALIAS --action rename|move|mkdir|upload|trash|restore|share-grant|share-role|share-revoke --file INPUT.json
   sela plan show --account ALIAS --id PLAN
   sela plan approve --account ALIAS --id PLAN --hash SHA256 --user-approval 'USER STATEMENT' [--approval-ref REF]
   sela plan execute --account ALIAS --id PLAN
@@ -53,7 +57,11 @@ Normal login does not force new consent; --reauth explicitly requests it when ne
 --mail-modify opts into the broader Gmail modify scope; existing profiles do not request it by default.
 --calendar-freebusy independently opts into read-only calendar.events.freebusy; no silent reconsent.
 --contacts --reauth opts into the broad Google contacts scope; Sela exposes no delete, merge, groups or photos.
---drive-readonly --reauth opts into Google Drive readonly. V1 has no Drive write/trash/restore.
+--drive-readonly --reauth opts into Drive readonly; --drive-write --reauth opts into full Drive scope.
+Full Drive scope also permits deletion/ownership transfer at Google, but Sela does not expose them.
+Drive writes need exact per-action approval; preflight/readback cannot prevent races. No automatic retry.
+Upload new files only: multipart <=5,000,000 bytes; single-PUT resumable <=50,000,000 bytes.
+No content overwrite, permanent delete, empty Trash, ownership transfer or folder trash/restore.
 Drive Docs default to text; PDF is explicit; Sheets CSV includes first sheet only. Binary reads require --out.
 Contact writes require review and exact plan approval; changed field arrays replace entire lists. See --skill contacts.
 Doctor is offline; keyring inspection requires --account plus --credential-check, never refreshes.

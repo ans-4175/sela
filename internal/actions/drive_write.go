@@ -26,15 +26,21 @@ type DriveBefore struct {
 	CanAddChildren     *bool    `json:"can_add_children,omitempty"`
 	CanTrash           *bool    `json:"can_trash,omitempty"`
 	CanUntrash         *bool    `json:"can_untrash,omitempty"`
+	CanShare           *bool    `json:"can_share,omitempty"`
 	Size               *int64   `json:"size,omitempty"`
 	QuotaBytes         *int64   `json:"quota_bytes,omitempty"`
 	Owner              string   `json:"owner,omitempty"`
 }
 type DriveChange struct {
-	Before       DriveBefore  `json:"before"`
-	NewName      string       `json:"new_name,omitempty"`
-	RemoveParent string       `json:"remove_parent,omitempty"`
-	Destination  *DriveBefore `json:"destination,omitempty"`
+	Before                 DriveBefore       `json:"before"`
+	SourceParent           *DriveBefore      `json:"source_parent"`
+	NewName                string            `json:"new_name,omitempty"`
+	RemoveParent           string            `json:"remove_parent,omitempty"`
+	Destination            *DriveBefore      `json:"destination,omitempty"`
+	TargetPermissions      []DrivePermission `json:"target_permissions"`
+	SourcePermissions      []DrivePermission `json:"source_permissions"`
+	DestinationPermissions []DrivePermission `json:"destination_permissions"`
+	PermissionsComplete    bool              `json:"permissions_complete,omitempty"`
 }
 
 func driveName(s string) bool {
@@ -65,14 +71,33 @@ func (p DriveChange) Validate(action string) error {
 	if err := p.Before.valid(); err != nil {
 		return err
 	}
+	src := p.SourceParent
+	if src == nil || src.ID != p.Before.Parents[0] || !driveWriteID.MatchString(src.ID) || !driveName(src.Name) || src.MIME != driveFolderMIME || !driveVersion.MatchString(src.Version) || src.Trashed == nil || src.DriveID != "" {
+		return errors.New("visible exact parent snapshot required")
+	}
+	if action != "drive.move" && (p.TargetPermissions != nil || p.SourcePermissions != nil || p.DestinationPermissions != nil || p.PermissionsComplete) {
+		return errors.New("unexpected permission snapshot")
+	}
 	switch action {
 	case "drive.rename":
 		if *p.Before.Trashed || !isTrue(p.Before.CanRename) || !driveName(p.NewName) || p.NewName == p.Before.Name || p.RemoveParent != "" || p.Destination != nil {
 			return errors.New("invalid or unauthorized rename snapshot")
 		}
 	case "drive.move":
-		if *p.Before.Trashed || !isTrue(p.Before.CanMoveWithinDrive) || p.NewName != "" || p.Destination == nil || p.RemoveParent != p.Before.Parents[0] {
+		if *p.Before.Trashed || p.Before.MIME == driveFolderMIME || !isTrue(p.Before.CanMoveWithinDrive) || p.NewName != "" || p.Destination == nil || p.RemoveParent != p.Before.Parents[0] {
 			return errors.New("invalid or unauthorized move snapshot")
+		}
+		if !p.PermissionsComplete {
+			return errors.New("complete source and destination permissions required")
+		}
+		if err := validatePermissionSnapshot(p.TargetPermissions); err != nil {
+			return err
+		}
+		if err := validatePermissionSnapshot(p.SourcePermissions); err != nil {
+			return err
+		}
+		if err := validatePermissionSnapshot(p.DestinationPermissions); err != nil {
+			return err
 		}
 		d := p.Destination
 		if !driveWriteID.MatchString(d.ID) || d.ID == p.Before.ID || d.ID == p.RemoveParent || !driveName(d.Name) || d.MIME != driveFolderMIME || !driveVersion.MatchString(d.Version) || d.Trashed == nil || *d.Trashed || d.DriveID != "" || !isTrue(d.CanAddChildren) {

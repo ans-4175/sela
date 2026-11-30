@@ -26,6 +26,20 @@ func (a *App) Run(ctx context.Context, args []string) error {
 	if args[0] == "doctor" {
 		return a.doctor(ctx, args[1:])
 	}
+	if len(args) > 1 && args[0] == "drive" && args[1] == "cleanup-snapshots" {
+		if len(args) != 2 {
+			return errors.New("drive cleanup-snapshots takes no arguments")
+		}
+		s, err := a.driveSnapshots()
+		if err != nil {
+			return err
+		}
+		result, err := s.Cleanup(ctx)
+		if err != nil {
+			return err
+		}
+		return encode(a.Out, result)
+	}
 	if args[0] == "--skill" {
 		return skill(a.Out, args[1:])
 	}
@@ -82,12 +96,17 @@ func (a *App) Run(ctx context.Context, args []string) error {
 		allowed["folder"] = &folder
 		allowed["page"] = &page
 		allowed["before"] = &before
-	case "drive get":
+	case "drive preview":
+		allowed["file"] = &file
+		allowed["action"] = &action
+	case "drive get", "drive permissions":
 		allowed["id"] = &id
 	case "drive read":
 		allowed["id"] = &id
 		allowed["format"] = &format
 		allowed["out"] = &output
+	case "drive trash-list":
+		allowed["page"] = &page
 	case "drive audit":
 		allowed["page"] = &page
 		allowed["before"] = &before
@@ -123,7 +142,7 @@ func (a *App) Run(ctx context.Context, args []string) error {
 		return errors.New("unsupported command; no raw API/force/draft-send-by-ID/Calendar admin available")
 	}
 	numbers := map[string]*int64{}
-	if args[1] == "search" || args[0] == "drive" && (args[1] == "audit" || args[1] == "list") || args[0] == "calendar" && (args[1] == "list" || args[1] == "events") {
+	if args[1] == "search" || args[0] == "drive" && (args[1] == "audit" || args[1] == "list" || args[1] == "trash-list") || args[0] == "calendar" && (args[1] == "list" || args[1] == "events") {
 		numbers["limit"] = &limit
 	}
 	booleans := map[string]*bool{}
@@ -203,7 +222,7 @@ func (a *App) Run(ctx context.Context, args []string) error {
 		if !googleapi.ValidDriveID(folder) || limit < 1 || limit > 200 {
 			return errors.New("explicit valid folder ID and limit 1-200 required")
 		}
-	case "drive get", "drive read":
+	case "drive get", "drive read", "drive permissions":
 		if !googleapi.ValidDriveID(id) {
 			return errors.New("exact Drive file ID required")
 		}
@@ -216,7 +235,7 @@ func (a *App) Run(ctx context.Context, args []string) error {
 		if output != "" && (!filepath.IsAbs(output) || filepath.Clean(output) != output || output == "/") {
 			return errors.New("output must be an explicit clean absolute file path")
 		}
-	case "drive audit":
+	case "drive audit", "drive trash-list":
 		if limit < 1 || limit > 200 {
 			return errors.New("Drive limit 1-200 required")
 		}
@@ -259,6 +278,9 @@ func (a *App) Run(ctx context.Context, args []string) error {
 	case "plan":
 		return a.planCommand(ctx, args[1], account, id, approval)
 	case "drive":
+		if args[1] == "preview" {
+			return a.drivePreview(ctx, account, action, file)
+		}
 		return a.driveCommand(ctx, account, args[1], query, folder, id, page, before, format, output, limit)
 	case "contacts":
 		return a.contactsCommand(ctx, account, args[1], query, id, action, file, limit, duplicatesHash)

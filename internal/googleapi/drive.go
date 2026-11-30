@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 	"unicode"
@@ -17,7 +18,7 @@ var driveID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,256}$`)
 
 func ValidDriveID(s string) bool { return driveID.MatchString(s) }
 
-const driveFields = "id,name,mimeType,modifiedTime,size,quotaBytesUsed,parents,owners(displayName,emailAddress,me),ownedByMe,capabilities(canDownload),trashed,driveId"
+const driveFields = "id,name,mimeType,version,modifiedTime,size,quotaBytesUsed,parents,owners(displayName,emailAddress,me),ownedByMe,capabilities(canDownload),trashed,driveId"
 
 type DriveList struct {
 	Files             []*drive.File `json:"files"`
@@ -55,7 +56,7 @@ func sanitizeDriveFile(f *drive.File) *drive.File {
 	if f.Capabilities != nil {
 		capabilities = &drive.FileCapabilities{CanDownload: f.Capabilities.CanDownload}
 	}
-	return &drive.File{Id: f.Id, Name: f.Name, MimeType: f.MimeType, ModifiedTime: f.ModifiedTime, Size: f.Size, QuotaBytesUsed: f.QuotaBytesUsed, Parents: f.Parents, Owners: owners, OwnedByMe: f.OwnedByMe, Capabilities: capabilities, Trashed: f.Trashed, DriveId: f.DriveId}
+	return &drive.File{Id: f.Id, Name: f.Name, MimeType: f.MimeType, Version: f.Version, ModifiedTime: f.ModifiedTime, Size: f.Size, QuotaBytesUsed: f.QuotaBytesUsed, Parents: f.Parents, Owners: owners, OwnedByMe: f.OwnedByMe, Capabilities: capabilities, Trashed: f.Trashed, DriveId: f.DriveId}
 }
 func (c *Clients) driveList(ctx context.Context, q, order, page string, limit int64) (DriveList, error) {
 	out := DriveList{Files: []*drive.File{}, ExcludesTrashed: true, Corpus: "user"}
@@ -151,6 +152,31 @@ func (c *Clients) DriveSearchBefore(ctx context.Context, term, folder, page, bef
 		return DriveList{}, err
 	}
 	return c.driveList(ctx, q, "modifiedTime desc", page, limit)
+}
+
+// DriveSameName is advisory: indexing, visibility and concurrent creates can miss duplicates.
+func (c *Clients) DriveSameName(ctx context.Context, folder, name string) (DriveList, error) {
+	if !ValidDriveID(folder) {
+		return DriveList{}, errors.New("explicit valid folder ID required")
+	}
+	escaped, err := driveTerm(name)
+	if err != nil {
+		return DriveList{}, err
+	}
+	q := fmt.Sprintf("trashed = false and name = '%s' and '%s' in parents", escaped, folder)
+	result, err := c.driveList(ctx, q, "name", "", 200)
+	if err != nil {
+		return DriveList{}, err
+	}
+	seen := map[string]bool{}
+	for _, f := range result.Files {
+		if !ValidDriveID(f.Id) || seen[f.Id] || f.Name != name || f.Version <= 0 || len(f.Parents) != 1 || f.Parents[0] != folder {
+			return DriveList{}, errors.New("duplicate search returned inconsistent data; nothing attempted")
+		}
+		seen[f.Id] = true
+	}
+	sort.Slice(result.Files, func(i, j int) bool { return result.Files[i].Id < result.Files[j].Id })
+	return result, nil
 }
 func (c *Clients) DriveListFolder(ctx context.Context, folder, page, before string, limit int64) (DriveList, error) {
 	if !ValidDriveID(folder) {
