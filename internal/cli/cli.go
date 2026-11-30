@@ -305,7 +305,6 @@ func (a *App) Run(ctx context.Context, args []string) error {
 			if e = readInput(file, &in); e != nil {
 				return e
 			}
-			var payload actions.Mail
 			if in.ReplyToMessage != "" {
 				if action != "send" {
 					return errors.New("threaded drafts are not supported")
@@ -314,30 +313,9 @@ func (a *App) Run(ctx context.Context, args []string) error {
 				if err != nil {
 					return err
 				}
-				parent, err := client.MailParent(ctx, in.ReplyToMessage)
-				if err != nil {
-					return err
-				}
-				payload, e = actions.BuildThreadMail(account, in, parent)
-			} else {
-				payload, e = actions.BuildMail(account, in)
+				return a.mailPreviewWithClient(ctx, account, action, in, client)
 			}
-			if e != nil {
-				return e
-			}
-			kind := "mail.send"
-			if action == "draft-create" {
-				kind = "draft.create"
-			}
-			store, e := a.planStore()
-			if e != nil {
-				return e
-			}
-			p, e := store.Create(ctx, account, kind, payload)
-			if e != nil {
-				return e
-			}
-			return encode(a.Out, p)
+			return a.mailPreviewWithClient(ctx, account, action, in, nil)
 		}
 	case "calendar":
 		if args[1] == "preview" {

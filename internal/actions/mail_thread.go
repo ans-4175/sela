@@ -9,6 +9,7 @@ import (
 	"net/textproto"
 	"regexp"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -63,7 +64,7 @@ func BuildMailThread(p MailParent) (MailThread, error) {
 		return out, errors.New("invalid parent threading metadata")
 	}
 	subject, err := new(mime.WordDecoder).DecodeHeader(p.Subject)
-	if err != nil || !utf8.ValidString(subject) || strings.TrimSpace(subject) == "" || strings.ContainsAny(subject, "\r\n\x00") || len(subject) > 998 {
+	if err != nil || !utf8.ValidString(subject) || strings.TrimSpace(subject) == "" || strings.ContainsAny(subject, "\r\n\x00\u2028\u2029") || strings.IndexFunc(subject, func(r rune) bool { return unicode.IsControl(r) && r != '\t' }) >= 0 || len(subject) > 998 {
 		return out, errors.New("invalid parent subject")
 	}
 	refs, err := parseRefs(p.References)

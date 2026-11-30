@@ -54,6 +54,9 @@ func TestBuildMailThreadRejectsInvalidMetadata(t *testing.T) {
 		func(p *MailParent) { p.RFCMessageID = "<p@example.test>\r\nBcc: x" },
 		func(p *MailParent) { p.ThreadID = "" },
 		func(p *MailParent) { p.Subject = "" },
+		func(p *MailParent) { p.Subject = "bad\x7fsubject" },
+		func(p *MailParent) { p.Subject = "bad\u2028subject" },
+		func(p *MailParent) { p.Subject = "=?UTF-8?Q?bad=01subject?=" },
 		func(p *MailParent) { p.References = "<one@example.test> nonsense" },
 		func(p *MailParent) { p.InReplyTo = "<one@example.test> <two@example.test>" },
 	} {
