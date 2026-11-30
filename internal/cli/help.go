@@ -59,7 +59,8 @@ Normal login does not force new consent; --reauth explicitly requests it when ne
 --contacts --reauth opts into the broad Google contacts scope; Sela exposes no delete, merge, groups or photos.
 --drive-readonly --reauth opts into Drive readonly; --drive-write --reauth opts into full Drive scope.
 Full Drive scope also permits deletion/ownership transfer at Google, but Sela does not expose them.
-Drive writes need exact per-action approval; preflight/readback cannot prevent races. No automatic retry.
+Drive writes need an exact user request and plan; Trash needs separate confirmation. No automatic retry.
+Preflight/readback cannot eliminate races; sharing exposure cannot always be undone.
 Upload new files only: multipart <=5,000,000 bytes; single-PUT resumable <=50,000,000 bytes.
 No content overwrite, permanent delete, empty Trash, ownership transfer or folder trash/restore.
 Drive Docs default to text; PDF is explicit; Sheets CSV includes first sheet only. Binary reads require --out.

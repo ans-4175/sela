@@ -104,7 +104,7 @@ func (p DriveShareChange) Validate(action string) error {
 			}
 		case "anyone":
 			if p.PrincipalEmail != "" || p.Notify != nil || p.AllowFileDiscovery == nil || *p.AllowFileDiscovery || !p.LinkApprovalRequired || !validLinkStatement(p.LinkApprovalStatement) {
-				return errors.New("link grant requires explicit special review and non-discoverable access")
+				return errors.New("link grant requires the user's explicit request and non-discoverable access")
 			}
 		default:
 			return errors.New("unsupported sharing principal")
@@ -138,7 +138,7 @@ func (p DriveShareChange) Validate(action string) error {
 		}
 		if selected.Type == "anyone" {
 			if !p.LinkApprovalRequired || !validLinkStatement(p.LinkApprovalStatement) {
-				return errors.New("link change needs explicit special review")
+				return errors.New("link change requires the user's explicit request")
 			}
 		} else if p.LinkApprovalRequired || p.LinkApprovalStatement != "" {
 			return errors.New("unexpected link review")

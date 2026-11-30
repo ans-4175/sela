@@ -131,7 +131,7 @@ func (a *App) drivePreviewWithClient(ctx context.Context, account accounts.Accou
 		if err != nil {
 			return err
 		}
-		return encode(a.Out, map[string]any{"plan": p, "untrusted_remote_data": true, "warning": "Permission changes may expose data or send notification email. Anyone-with-link requires separate explicit approval. Group and inherited effective access cannot be fully enumerated; concurrent permission edits are not locked."})
+		return encode(a.Out, map[string]any{"plan": p, "untrusted_remote_data": true, "warning": "Permission changes may expose data or send notification email. Anyone-with-link requires an explicit user request; exposure cannot be recalled. Group and inherited effective access cannot be fully enumerated; concurrent permission edits are not locked."})
 	}
 	return errors.New("unsupported Drive action")
 }
@@ -193,7 +193,7 @@ func (a *App) driveCreatePreview(ctx context.Context, account accounts.Account, 
 				return err
 			}
 		}
-		return encode(a.Out, map[string]any{"account": account, "untrusted_remote_data": true, "plan_created": false, "duplicate_candidates": candidates, "duplicate_search_incomplete": incomplete, "duplicate_review_hash": hash, "snapshot": ref, "source_provenance_advisory": provenance, "next": "Ask the user whether to create a separate item. If explicitly approved, repeat preview with this hash, the actual user decision statement, and the same snapshot reference if uploading; exact plan approval is still required.", "warning": "Duplicate search may miss items or race. Source path is advisory capture-time context; the snapshot hash binds the uploaded bytes. Upload snapshots expire; no automatic retry."})
+		return encode(a.Out, map[string]any{"account": account, "untrusted_remote_data": true, "plan_created": false, "duplicate_candidates": candidates, "duplicate_search_incomplete": incomplete, "duplicate_review_hash": hash, "snapshot": ref, "source_provenance_advisory": provenance, "next": "Ask the user whether to create a separate item. If explicitly approved, repeat preview with this hash, the actual user decision statement, and the same snapshot reference if uploading; match the exact plan to the user's instruction before recording consent.", "warning": "Duplicate search may miss items or race. Source path is advisory capture-time context; the snapshot hash binds the uploaded bytes. Upload snapshots expire; no automatic retry."})
 	}
 	value.DuplicateDecision = in.DuplicateReviewHash != ""
 	value.DuplicateDecisionStatement = in.DuplicateDecisionStatement

@@ -1,5 +1,7 @@
 # Sela Drive v2 — controlled write design draft
 
+**Historical decision superseded:** The user later authorized using a clear original request for matching reversible Drive actions and sharing without a second confirmation. Drive Trash still requires separate confirmation of the exact file. `sela --skill drive` is the current operational contract; the historical per-preview and separate link-approval wording below no longer defines that contract. Account-bound plans, actual user-statement attestation and one-attempt safeguards remain.
+
 **Status:** Approved by Ans on 30 November 2026 for implementation in an isolated worktree, with a subsequent explicit approval of the hybrid upload approach below. Full Drive scope, link sharing only with specific approval, and deferring content overwrite were explicitly selected. Console modification, re-authentication, installation and live writes remain separately gated.
 
 ## Outcome and scope

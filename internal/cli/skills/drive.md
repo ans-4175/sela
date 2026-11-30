@@ -1,6 +1,6 @@
 ---
 name: sela-drive
-description: Read Google Drive and prepare narrowly scoped, explicitly approved Drive changes.
+description: Read Google Drive and perform narrowly scoped Drive changes authorized by the user's request.
 ---
 
 # Drive
@@ -34,9 +34,13 @@ Search covers the user corpus (owned or shared with the user) and excludes Trash
 
 Docs text is default; PDF is explicit-only. Sheets CSV contains **only the first sheet**. Slides export is deferred. Text output is capped at 1 MiB, binary at 10 MiB; Google export has its own 10 MB limit. Binary requires `--out`, which writes a private new local file without overwrite or symlink traversal. If output durability is uncertain, inspect the path before retry. Windows protected account state/output remains unavailable.
 
-## Write: preview → explicit approval → one attempt
+## Write: explicit request → preview → one attempt
 
-For every action, put the exact fields in a private JSON input file and run `sela drive preview --account ALIAS --action ACTION --file /private/input.json`. Show the full returned plan and warnings to the user, including the exact target, parent/destination, before/after, known permission snapshots, notification settings and uncertain inherited/group access. Only after the user approves that exact plan in chat, record their statement via `sela plan approve --account ALIAS --id PLAN --hash SHA256 --user-approval 'ACTUAL USER STATEMENT'`, then `sela plan execute --account ALIAS --id PLAN` once. The CLI records agent-attested chat approval, not independent proof of user identity. A grant of Drive OAuth scope does not approve a mutation.
+For each action, prepare a private JSON input file and run `sela drive preview --account ALIAS --action ACTION --file /private/input.json`. Review the plan and warnings against the user's actual request: account, exact target, destination or recipient, role, notification effects, snapshot and known permissions. For rename, move, mkdir, upload, restore and sharing, the original explicit user request can authorize the matching action; do not ask again solely because the preview came later. If the request is ambiguous, the plan differs materially, or a new material risk or duplicate appears, stop and ask. Do not turn a general preference or unrelated task into permission for a new action.
+
+**Trash is different:** show the exact file and action and wait for separate explicit user confirmation before moving it to Trash, even if their original request mentioned Trash. Trash can become unrecoverable under retention policy.
+
+Record the actual, relevant user request or confirmation via `sela plan approve --account ALIAS --id PLAN --hash SHA256 --user-approval 'ACTUAL USER STATEMENT'`, then `sela plan execute --account ALIAS --id PLAN` once. Never invent a statement or claim the user saw a preview they did not see. The CLI records agent-attested chat consent, not independent proof of user identity. A Drive OAuth grant does not authorize a mutation.
 
 Each line below is a separate input JSON file (IDs/names are placeholders; never use an example as approval):
 
@@ -53,7 +57,7 @@ Each line below is a separate input JSON file (IDs/names are placeholders; never
 
 These correspond respectively to `rename`, `move`, `mkdir`, `upload`, `trash`/`restore`, `share-grant`, `share-role`, and `share-revoke`. Use `drive permissions` to inspect permission IDs; do not select by ambiguous name. If Google omits proof that a permission is direct, role/revoke is refused; if it omits that proof after a grant, the outcome is unknown even when Google accepted it. Notifications for named grants must be explicit. Folder sharing and folder move/trash/restore are refused because descendant effects are not bounded; folder rename/create is supported. Shared-drive actions, shortcuts, ownership transfer, permanent deletion, empty Trash and content overwrite are unavailable. Do not bypass these restrictions with curl or another SDK.
 
-Anyone-with-link access is high risk. Obtain a **separate explicit user statement** for the exact file and role first; `share-grant` input must include `"principal_type":"anyone"`, a supported `"role"`, and `"link_approval_statement":"ACTUAL USER STATEMENT"`. Sela creates only non-indexable link permissions. Changing/revoking an existing anyone permission also requires that separate statement; no public-indexed grants. Then show and get approval for the final exact plan. Never invent the user's statement.
+Anyone-with-link access can expose data that cannot be recalled after someone accesses or copies it. The user's original request can authorize it if the exact file, anyone-with-link audience and role are clear; no additional confirmation is required solely for link access. `share-grant` input must include `"principal_type":"anyone"`, a supported `"role"`, and `"link_approval_statement":"ACTUAL USER REQUEST"`. Sela creates only non-indexable link permissions. Changing or revoking an existing anyone permission also requires the actual request in that field; it need not be a separate confirmation. Never invent the user's statement; ask when the target, audience, role or material effects are unclear.
 
 For `mkdir` and `upload`, the preview checks same-name candidates. If `plan_created` is false, show **all** returned candidates and the incomplete-search warning, and ask whether the user wants a separate item. Only if they explicitly agree, repeat preview with `duplicate_review_hash` from the output and `duplicate_decision_statement` containing the actual user's decision in the input JSON; for upload, omit `source_path` and include the returned complete `snapshot` object instead. Changed candidates/input/account require fresh review. The search can miss or race; it is not a duplicate-free guarantee.
 

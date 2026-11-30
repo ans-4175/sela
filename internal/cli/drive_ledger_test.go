@@ -68,10 +68,14 @@ func TestDrivePreviewApprovalLedgerAndSingleAttempt(t *testing.T) {
 			if _, err = store.Execute(ctx, preview.Plan.Scope.ID, acct, perform); err == nil || patches != 0 {
 				t.Fatal("unapproved mutation")
 			}
-			if err = store.Approve(ctx, preview.Plan.Scope.ID, acct, plans.ChatApproval{PlanHash: preview.Plan.Hash, UserStatement: "I approve this exact synthetic rename"}); err != nil {
+			const request = "Rename file id1 to new in my personal Drive"
+			if err = store.Approve(ctx, preview.Plan.Scope.ID, acct, plans.ChatApproval{PlanHash: preview.Plan.Hash, UserStatement: request}); err != nil {
 				t.Fatal(err)
 			}
 			result, err := store.Execute(ctx, preview.Plan.Scope.ID, acct, perform)
+			if result.Approval == nil || result.Approval.UserStatement != request {
+				t.Fatal("original request not retained")
+			}
 			if patches != 1 || fail && (err == nil || result.State != "unknown" || strings.Contains(err.Error(), "SYNTHETIC_SECRET")) || !fail && (err != nil || result.State != "succeeded") {
 				t.Fatal("wrong result", result.State, err, patches)
 			}

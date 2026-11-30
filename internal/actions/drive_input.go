@@ -81,7 +81,7 @@ func (p DriveWriteInput) Validate(action string) error {
 			}
 		} else if p.PrincipalType == "anyone" {
 			if p.PrincipalEmail != "" || p.Notify != nil || !validLinkStatement(p.LinkApprovalStatement) {
-				return errors.New("link grant requires explicit separate user statement")
+				return errors.New("link grant requires an explicit user request for link access")
 			}
 		} else {
 			return errors.New("unsupported sharing principal")

@@ -62,12 +62,15 @@ func TestDrivePreviewCreatesExactPreparedPlans(t *testing.T) {
 		t.Fatal("incorrect rename plan")
 	}
 	out.Reset()
-	link := actions.DriveWriteInput{ID: "id1", PrincipalType: "anyone", Role: "reader", LinkApprovalStatement: "I approve link access for this exact file"}
+	link := actions.DriveWriteInput{ID: "id1", PrincipalType: "anyone", Role: "reader", LinkApprovalStatement: "Share file id1 with anyone with the link as reader"}
 	if err := a.drivePreviewWithClient(ctx, acct, "share-grant", link, fake); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), `"link_approval_statement"`) || !strings.Contains(out.String(), `"allow_file_discovery": false`) {
-		t.Fatal("link preview omitted explicit special review", out.String())
+		t.Fatal("link preview omitted user request or non-indexable permission", out.String())
+	}
+	if strings.Contains(out.String(), "requires separate explicit approval") || !strings.Contains(out.String(), "exposure cannot be recalled") {
+		t.Fatal("incorrect link consent warning", out.String())
 	}
 }
 func TestDriveUploadPreviewBindsDuplicatesAndImmutableSnapshot(t *testing.T) {
