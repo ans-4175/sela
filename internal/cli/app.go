@@ -25,6 +25,7 @@ type Connection struct {
 	CalendarWrite    bool            `json:"calendar_write"`
 	MailModify       bool            `json:"mail_modify,omitempty"`
 	CalendarFreeBusy bool            `json:"calendar_freebusy,omitempty"`
+	Contacts         bool            `json:"contacts,omitempty"`
 }
 type App struct {
 	Out          io.Writer
@@ -101,7 +102,7 @@ func (a *App) connection(account accounts.Account) (Connection, *oauth2.Config, 
 	if e != nil {
 		return c, nil, e
 	}
-	cfg.Scopes = auth.ConnectionScopes(c.CalendarWrite, c.MailModify, c.CalendarFreeBusy)
+	cfg.Scopes = auth.ConnectionScopesWithContacts(c.CalendarWrite, c.MailModify, c.CalendarFreeBusy, c.Contacts)
 	return c, cfg, nil
 }
 func (a *App) client(ctx context.Context, account accounts.Account) (*googleapi.Clients, Connection, error) {
@@ -119,7 +120,7 @@ func (a *App) client(ctx context.Context, account accounts.Account) (*googleapi.
 		if err != nil {
 			return err
 		}
-		if string(current.Client) != string(conn.Client) || current.CalendarWrite != conn.CalendarWrite || current.MailModify != conn.MailModify || current.CalendarFreeBusy != conn.CalendarFreeBusy {
+		if string(current.Client) != string(conn.Client) || current.CalendarWrite != conn.CalendarWrite || current.MailModify != conn.MailModify || current.CalendarFreeBusy != conn.CalendarFreeBusy || current.Contacts != conn.Contacts {
 			return errors.New("OAuth configuration changed; restart command")
 		}
 		return nil

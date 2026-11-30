@@ -47,12 +47,20 @@ func (a *App) planCommand(ctx context.Context, cmd string, account accounts.Acco
 			return errors.New("mail mutation requires explicit --mail-modify consent; nothing attempted")
 		}
 	}
+	if p.Scope.Action == "contacts.create" || p.Scope.Action == "contacts.update" {
+		if err := a.requireContacts(account); err != nil {
+			return err
+		}
+	}
 	client, conn, e := a.client(ctx, account)
 	if e != nil {
 		return e
 	}
 	if (p.Scope.Action == "mail.mark-read" || p.Scope.Action == "mail.trash" || p.Scope.Action == "mail.trash-batch") && !conn.MailModify {
 		return errors.New("mail mutation requires explicit --mail-modify consent; nothing attempted")
+	}
+	if (p.Scope.Action == "contacts.create" || p.Scope.Action == "contacts.update") && !conn.Contacts {
+		return errors.New("contacts consent changed; nothing attempted")
 	}
 	if (p.Scope.Action == "calendar.create" || p.Scope.Action == "calendar.update" || p.Scope.Action == "calendar.delete") && !conn.CalendarWrite {
 		return errors.New("calendar write profile was not explicitly consented; nothing attempted")

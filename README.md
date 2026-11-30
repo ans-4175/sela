@@ -37,6 +37,7 @@ sela --help
 sela --skill
 sela --skill gmail
 sela --skill calendar
+sela --skill contacts
 sela --skill workflows
 sela --skill doctor
 sela --skill availability
@@ -110,6 +111,12 @@ If Google omits an offline refresh token, repeat the chosen login command with *
 Selected-message mark-read and Trash require the separately consented `--mail-modify` opt-in. If absent, add `--mail-modify --reauth` to your chosen login and consent to Gmail's broader `gmail.modify` scope; existing connections are not silently widened. This consent is not permission to change messages. No permanent delete, archive or arbitrary label changes are exposed.
 
 Tokens stay in the native OS keyring, with **no plaintext fallback**. Private client configuration, account metadata, and approval plans live under `$XDG_CONFIG_HOME/sela` or `~/.config/sela` on the current Unix implementation. Refresh is on demand and serialized per account across processes. `auth status` checks local credential presence; `auth logout` removes the local credential, not a claimed remote revocation.
+
+## Google Contacts (opt-in)
+
+Sela can search and read saved contacts and prepare create/update plans; this feature has offline/synthetic tests only, not live Google proof. Personal notes are omitted from search and included in an explicitly requested detail. No contact delete, merge, Other contacts, groups, or photos are exposed. Adding the Google scope grants a broader permission than Sela exposes; actual writes still require exact user-approved plans.
+
+Enable Google People API and declare `https://www.googleapis.com/auth/contacts`, then explicitly reauthenticate with `--contacts --reauth`, preserving other desired opt-ins. For fields, replacement-list semantics, duplicate review and unknown-outcome handling, run `sela --skill contacts`. See [setup](docs/setup-google.md).
 
 ## Read with a purpose
 

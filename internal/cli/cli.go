@@ -41,13 +41,14 @@ func (a *App) Run(ctx context.Context, args []string) error {
 		if len(args) != 2 {
 			return errors.New("auth scopes takes no arguments")
 		}
-		return encode(a.Out, map[string]any{"default": auth.Scopes(), "calendar_write_opt_in": auth.ProfileScopes(true, false), "mail_modify_opt_in": auth.MailModifyScope, "calendar_freebusy_opt_in": auth.CalendarFreeBusyScope, "granted": false})
+		return encode(a.Out, map[string]any{"default": auth.Scopes(), "calendar_write_opt_in": auth.ProfileScopes(true, false), "mail_modify_opt_in": auth.MailModifyScope, "calendar_freebusy_opt_in": auth.CalendarFreeBusyScope, "contacts_opt_in": auth.ContactsScope, "granted": false})
 	}
 	alias, id, query, page, calendarID, start, end, file, action, profile, clientFile := "", "", "", "", "", "", "", "", "", "", ""
 	limit := int64(20)
-	reconsent, mailModify, markRead, freeBusy := false, false, false, false
+	reconsent, mailModify, markRead, freeBusy, contacts := false, false, false, false, false
 	idsValue, source, category := "", "", ""
 	includeSpam := false
+	duplicatesHash := ""
 	approval := plans.ChatApproval{}
 	allowed := map[string]*string{"account": &alias}
 	switch args[0] + " " + args[1] {
@@ -67,6 +68,14 @@ func (a *App) Run(ctx context.Context, args []string) error {
 		allowed["id"] = &id
 		allowed["source"] = &source
 		allowed["category"] = &category
+	case "contacts search":
+		allowed["query"] = &query
+	case "contacts get":
+		allowed["id"] = &id
+	case "contacts preview":
+		allowed["file"] = &file
+		allowed["action"] = &action
+		allowed["duplicates-hash"] = &duplicatesHash
 	case "calendar preview":
 		allowed["file"] = &file
 		allowed["action"] = &action
@@ -99,6 +108,7 @@ func (a *App) Run(ctx context.Context, args []string) error {
 		booleans["reauth"] = &reconsent
 		booleans["mail-modify"] = &mailModify
 		booleans["calendar-freebusy"] = &freeBusy
+		booleans["contacts"] = &contacts
 	}
 	if args[0] == "mail" && args[1] == "search" {
 		booleans["include-spam"] = &includeSpam
@@ -155,6 +165,14 @@ func (a *App) Run(ctx context.Context, args []string) error {
 		if err := googleapi.ValidateSearch(query, limit); err != nil {
 			return err
 		}
+	case "contacts search":
+		if err := googleapi.ValidateContactSearch(query, limit); err != nil {
+			return err
+		}
+	case "contacts get":
+		if !actions.ValidContactResource(id) {
+			return errors.New("exact people/{id} contact resource required")
+		}
 	case "calendar events":
 		if err := googleapi.ValidateEvents(calendarID, start, end, limit); err != nil {
 			return err
@@ -182,9 +200,11 @@ func (a *App) Run(ctx context.Context, args []string) error {
 	}
 	switch args[0] {
 	case "auth":
-		return a.authCommand(ctx, args[1], account, clientFile, profile, reconsent, mailModify, freeBusy)
+		return a.authCommand(ctx, args[1], account, clientFile, profile, reconsent, mailModify, freeBusy, contacts)
 	case "plan":
 		return a.planCommand(ctx, args[1], account, id, approval)
+	case "contacts":
+		return a.contactsCommand(ctx, account, args[1], query, id, action, file, limit, duplicatesHash)
 	case "mail":
 		if args[1] == "get" && markRead {
 			return a.readAndPreview(ctx, account, id)

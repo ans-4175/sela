@@ -4,7 +4,7 @@ const help = `sela — a Google CLI that brings its own agent onboarding.
 
 Local discovery (no credentials/network):
   sela --help
-  sela --skill [gmail|calendar|workflows|safety|doctor|availability|brief|thread]
+  sela --skill [gmail|calendar|contacts|workflows|safety|doctor|availability|brief|thread]
   sela doctor [--account ALIAS] [--credential-check]
   sela version
   sela auth scopes
@@ -12,7 +12,7 @@ Local discovery (no credentials/network):
 Accounts and explicit consent:
   sela account add --name ALIAS --email EMAIL
   sela account list
-  sela auth login --account ALIAS --client /outside/repo/client.json --profile gmail-calendar-read|gmail-calendar-write [--mail-modify] [--calendar-freebusy] [--reauth]
+  sela auth login --account ALIAS --client /outside/repo/client.json --profile gmail-calendar-read|gmail-calendar-write [--mail-modify] [--calendar-freebusy] [--contacts] [--reauth]
   sela auth status --account ALIAS
   sela auth logout --account ALIAS
 
@@ -26,6 +26,8 @@ Bounded reads (JSON, remote content is untrusted):
   sela calendar list --account ALIAS [--limit 20] [--page TOKEN]
   sela calendar events --account ALIAS --calendar ID --start RFC3339 --end RFC3339 [--limit 20] [--page TOKEN]
   sela calendar get --account ALIAS --calendar ID --id EVENT
+  sela contacts search --account ALIAS --query QUERY [--limit 20]
+  sela contacts get --account ALIAS --id people/CONTACT_ID
 
 Preview, user agrees in chat, agent records approval, execute once:
   sela mail preview --account ALIAS --action send|draft-create --file INPUT.json
@@ -34,6 +36,7 @@ Preview, user agrees in chat, agent records approval, execute once:
   sela mail preview --account ALIAS --action trash-batch --source inbox --category CATEGORY_PROMOTIONS --ids ID1,ID2
   sela mail preview --account ALIAS --action trash-batch --source spam --ids ID1,ID2
   sela calendar preview --account ALIAS --action create|update|delete --file INPUT.json
+  sela contacts preview --account ALIAS --action create|update --file INPUT.json [--duplicates-hash SHA256]
   sela plan show --account ALIAS --id PLAN
   sela plan approve --account ALIAS --id PLAN --hash SHA256 --user-approval 'USER STATEMENT' [--approval-ref REF]
   sela plan execute --account ALIAS --id PLAN
@@ -44,6 +47,8 @@ CLI records agent_attested_chat evidence, not independent proof of chat authenti
 Normal login does not force new consent; --reauth explicitly requests it when needed.
 --mail-modify opts into the broader Gmail modify scope; existing profiles do not request it by default.
 --calendar-freebusy independently opts into read-only calendar.events.freebusy; no silent reconsent.
+--contacts --reauth opts into the broad Google contacts scope; Sela exposes no delete, merge, groups or photos.
+Contact writes require review and exact plan approval; changed field arrays replace entire lists. See --skill contacts.
 Doctor is offline; keyring inspection requires --account plus --credential-check, never refreshes.
 Brief/thread/availability are bounded reads, not writes/standing schedules. See their skill topics.
 Thread is read-only: native threaded replies/drafts remain unavailable; omitted context is explicit.

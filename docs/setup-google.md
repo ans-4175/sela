@@ -65,6 +65,10 @@ To use selected mark-read or Trash, additionally declare `https://www.googleapis
 
 Google's modify scope is broader than these actions. Sela exposes selected-message READ and single-message Trash, not arbitrary labels, archive or permanent deletion. Trash can later be permanently deleted by Gmail retention or account policy. OAuth consent is not per-action approval: actual label changes still need an exact user-approved plan recorded by the agent from chat consent. Omitting the flag later disables this CLI capability but does not necessarily revoke Google's previously granted permissions; use Google Account access controls if you need provider-side revocation.
 
+### Optional: saved Google Contacts
+
+To use Contacts, enable **Google People API** in the same Cloud project and declare `https://www.googleapis.com/auth/contacts`. This broad Google scope permits contact deletion and other changes even though Sela exposes only saved-contact search/get/create/update, not delete, merge, groups, photos or Other contacts. Repeat login with `--contacts --reauth` and preserve any existing `--mail-modify` and `--calendar-freebusy` opt-ins you still need. Review the requested permissions and consent yourself; OAuth consent is not approval for individual writes. See `sela --skill contacts`. This path has offline tests only, not live user-account validation. Check that the published privacy policy accurately covers Contacts before requesting verification.
+
 ### Optional: selected-calendar free/busy reads
 
 Availability uses the separate `https://www.googleapis.com/auth/calendar.events.freebusy` scope. Declare it only if wanted, then deliberately repeat your selected login profile with `--calendar-freebusy --reauth`, preserving any other opt-ins you still want. This requires fresh human-controlled browser consent; existing profiles/connections are not widened automatically. It enables the bounded read-only availability command, not meeting creation or standing scheduling authority. Brief and thread reads do not require this new scope. See `sela --skill availability`.

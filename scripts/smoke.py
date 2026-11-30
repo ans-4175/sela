@@ -34,7 +34,7 @@ def main():
             return result.stdout
 
         assert "--user-approval" in run("--help")
-        for topic in [None, "gmail", "calendar", "workflows", "safety", "doctor", "availability", "brief", "thread"]:
+        for topic in [None, "gmail", "calendar", "contacts", "workflows", "safety", "doctor", "availability", "brief", "thread"]:
             assert len(run("--skill", *([topic] if topic else []))) > 100
         metadata = json.loads(run("version"))
         assert metadata["version"] and metadata["commit"] and metadata["platform"]

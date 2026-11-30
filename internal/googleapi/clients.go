@@ -15,6 +15,7 @@ import (
 	googleerrors "google.golang.org/api/googleapi"
 	identity "google.golang.org/api/oauth2/v2"
 	"google.golang.org/api/option"
+	people "google.golang.org/api/people/v1"
 	"net/http"
 	"strings"
 	"time"
@@ -26,6 +27,8 @@ type Clients struct {
 	calendar     *calendar.Service
 	readCalendar *calendar.Service
 	identity     *identity.Service
+	people       *people.Service
+	readPeople   *people.Service
 }
 
 func New(ctx context.Context, source oauth2.TokenSource) (*Clients, error) {
@@ -65,7 +68,15 @@ func NewWithHTTP(ctx context.Context, c *http.Client) (*Clients, error) {
 	if err != nil {
 		return nil, errors.New("cannot initialize bounded Calendar reads")
 	}
-	return &Clients{mail: g, calendar: cal, identity: id, readMail: reads, readCalendar: readCal}, nil
+	contacts, err := people.NewService(ctx, option.WithHTTPClient(c))
+	if err != nil {
+		return nil, errors.New("cannot initialize People SDK")
+	}
+	readContacts, err := people.NewService(ctx, option.WithHTTPClient(&limited))
+	if err != nil {
+		return nil, errors.New("cannot initialize bounded People reads")
+	}
+	return &Clients{mail: g, calendar: cal, identity: id, readMail: reads, readCalendar: readCal, people: contacts, readPeople: readContacts}, nil
 }
 func safe(err error) error {
 	if err == nil {
@@ -169,6 +180,9 @@ func EventView(e *calendar.Event) *actions.Event {
 
 // Perform sends the immutable snapshot once. It contains NO automatic retry loop.
 func (c *Clients) Perform(ctx context.Context, p plans.Plan) (json.RawMessage, error) {
+	if p.Scope.Action == "contacts.create" || p.Scope.Action == "contacts.update" {
+		return c.performContact(ctx, p)
+	}
 	if p.Scope.Action == "mail.trash" {
 		var payload actions.Trash
 		if json.Unmarshal(p.Scope.Payload, &payload) != nil {
