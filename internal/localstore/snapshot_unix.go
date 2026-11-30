@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -227,6 +228,9 @@ func createFailure(reason string, rolledBack bool) error {
 // written; metadata and the final rename are committed under the directory lock.
 func (s SnapshotStore) Create(ctx context.Context, path string) (SnapshotRef, error) {
 	var ref SnapshotRef
+	if !validSourcePath(path) {
+		return ref, errors.New("input requires a clean absolute UTF-8 path without control characters within the length limit; nothing created")
+	}
 	src, err := openSnapshotInput(path)
 	if err != nil {
 		return ref, err
@@ -393,11 +397,17 @@ func (s SnapshotStore) Retain(ctx context.Context, lease *SnapshotLease, until t
 // Acquire before plans.Execute so a missing or tampered snapshot never consumes the one attempt.
 type SnapshotLease struct {
 	Ref        SnapshotRef
-	Data       []byte
+	Data       []byte `json:"-"`
 	f          *os.File
 	dir        string
 	provenance *SnapshotProvenance
 }
+
+// String and GoString keep snapshot bytes and source paths out of formatted output.
+func (l SnapshotLease) String() string {
+	return fmt.Sprintf("SnapshotLease{id:%s size:%d active:%t}", l.Ref.ID, l.Ref.Size, l.f != nil)
+}
+func (l SnapshotLease) GoString() string { return l.String() }
 
 // Provenance returns the advisory capture-time source recorded with the leased snapshot.
 // Legacy snapshots without a recorded source fail closed; show a fresh preview instead.

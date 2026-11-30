@@ -5,6 +5,7 @@ package localstore
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -31,8 +32,14 @@ type SnapshotStore struct {
 }
 type SnapshotLease struct {
 	Ref  SnapshotRef
-	Data []byte
+	Data []byte `json:"-"`
 }
+
+func (l SnapshotLease) String() string {
+	return fmt.Sprintf("SnapshotLease{id:%s size:%d active:false}", l.Ref.ID, l.Ref.Size)
+}
+func (l SnapshotLease) GoString() string { return l.String() }
+
 type SnapshotProvenance struct {
 	SourcePath  string     `json:"source_path"`
 	CapturedAt  time.Time  `json:"captured_at"`

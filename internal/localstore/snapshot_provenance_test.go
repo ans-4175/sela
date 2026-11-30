@@ -252,3 +252,100 @@ func TestSnapshotSourcePathNeverInErrorsOrReports(t *testing.T) {
 		t.Fatal("cleanup behavior changed for provenance snapshots")
 	}
 }
+
+func TestSnapshotCreateRejectsInvalidSourcePathBeforeOpen(t *testing.T) {
+	ctx := context.Background()
+	f := newSnapFixture(t)
+	dir := filepath.Join(f.root, provMarker)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	ctrl := filepath.Join(dir, "line\nbreak-"+provMarker)
+	if err := os.WriteFile(ctrl, []byte("real file with control char name"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	tab := filepath.Join(dir, "tab\t"+provMarker)
+	if err := os.WriteFile(tab, []byte("real file with tab name"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	long := filepath.Join(dir, strings.Repeat("d", 200))
+	for len(long) <= snapshotSourcePathMax {
+		long = filepath.Join(long, strings.Repeat("d", 200))
+	}
+	long = filepath.Join(long, provMarker)
+	cases := map[string]string{
+		"newline in existing name": ctrl,
+		"tab in existing name":     tab,
+		"overlength":               long,
+		"invalid utf8":             filepath.Join(dir, "bad-\xff-"+provMarker),
+		"del char":                 filepath.Join(dir, "del-\x7f-"+provMarker),
+	}
+	for name, p := range cases {
+		_, err := f.store.Create(ctx, p)
+		if err == nil || !strings.Contains(err.Error(), "UTF-8 path") || !strings.HasSuffix(err.Error(), "nothing created") {
+			t.Fatalf("%s: not rejected by source path validation: %v", name, err)
+		}
+		noMarker(t, name+" error", err)
+	}
+	if _, err := os.Lstat(f.store.Dir); !os.IsNotExist(err) {
+		t.Fatal("invalid source path created snapshot state", err)
+	}
+	valid, _ := provInput(t, f, "valid")
+	ok, err := f.store.Create(ctx, valid)
+	if err != nil {
+		t.Fatal("valid path rejected", err)
+	}
+	if lease, err := f.store.Acquire(ctx, ok); err != nil {
+		t.Fatal("valid snapshot not acquirable", err)
+	} else {
+		lease.Release()
+	}
+}
+
+func TestSnapshotLeaseFormattingRedactsContentAndPath(t *testing.T) {
+	ctx := context.Background()
+	f := newSnapFixture(t)
+	const content = "content-marker-c0ffee"
+	src, _ := provInput(t, f, content)
+	ref, err := f.store.Create(ctx, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lease, err := f.store.Acquire(ctx, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Release()
+	if string(lease.Data) != content {
+		t.Fatal("lease data changed")
+	}
+	forbidden := []string{content, provMarker, fmt.Sprint([]byte(content)), fmt.Sprintf("%#v", []byte(content))}
+	b64, _ := json.Marshal([]byte(content))
+	forbidden = append(forbidden, strings.Trim(string(b64), `"`))
+	wrapper := struct{ L *SnapshotLease }{lease}
+	var outputs []string
+	for _, v := range []any{lease, *lease, wrapper} {
+		js, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		outputs = append(outputs, string(js))
+		for _, verb := range []string{"%v", "%+v", "%#v", "%s"} {
+			outputs = append(outputs, fmt.Sprintf(verb, v))
+		}
+	}
+	for _, out := range outputs {
+		for _, bad := range forbidden {
+			if strings.Contains(out, bad) {
+				t.Fatalf("formatted lease leaked %q in %s", bad, out)
+			}
+		}
+	}
+	if !strings.Contains(lease.String(), ref.ID) || !strings.Contains(lease.String(), "active:true") {
+		t.Fatal("lease summary lost identifiers", lease.String())
+	}
+	p, err := lease.Provenance()
+	if err != nil || p.SourcePath != src {
+		t.Fatal("explicit provenance no longer returns the source path", err)
+	}
+}
