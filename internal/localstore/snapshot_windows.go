@@ -2,9 +2,20 @@
 
 package localstore
 
-import "errors"
+import (
+	"context"
+	"errors"
+	"time"
+)
 
 const SnapshotMaxBytes int64 = 50_000_000
+
+const (
+	SnapshotPendingTTL   = 30 * time.Minute
+	SnapshotMaxRetention = 2 * time.Hour
+)
+
+var errSnapshotWindows = errors.New("Windows private snapshot storage is not enabled")
 
 type SnapshotRef struct {
 	ID     string `json:"id"`
@@ -12,12 +23,46 @@ type SnapshotRef struct {
 	Size   int64  `json:"size"`
 }
 
-func (SnapshotRef) Validate() error {
-	return errors.New("Windows private snapshot storage is not enabled")
+func (SnapshotRef) Validate() error { return errSnapshotWindows }
+
+type SnapshotStore struct {
+	Dir string
+	Now func() time.Time
+}
+type SnapshotLease struct {
+	Ref  SnapshotRef
+	Data []byte
+}
+type SnapshotSkip struct {
+	ID     string `json:"id"`
+	Reason string `json:"reason"`
+}
+type SnapshotCleanup struct {
+	Removed    []string       `json:"removed"`
+	Retained   int            `json:"retained"`
+	Skipped    []SnapshotSkip `json:"skipped"`
+	Incomplete bool           `json:"incomplete"`
+}
+
+func (*SnapshotLease) Release() {}
+func (SnapshotStore) Create(context.Context, string) (SnapshotRef, error) {
+	return SnapshotRef{}, errSnapshotWindows
+}
+func (SnapshotStore) Read(context.Context, SnapshotRef) ([]byte, error) {
+	return nil, errSnapshotWindows
+}
+func (SnapshotStore) Retain(context.Context, *SnapshotLease, time.Time) error {
+	return errSnapshotWindows
+}
+func (SnapshotStore) Acquire(context.Context, SnapshotRef) (*SnapshotLease, error) {
+	return nil, errSnapshotWindows
+}
+func (SnapshotStore) Cleanup(context.Context) (SnapshotCleanup, error) {
+	return SnapshotCleanup{}, errSnapshotWindows
 }
 func CreateSnapshot(string, string) (SnapshotRef, error) {
-	return SnapshotRef{}, errors.New("Windows private snapshot storage is not enabled")
+	return SnapshotRef{}, errSnapshotWindows
 }
 func ReadSnapshot(string, SnapshotRef) ([]byte, error) {
-	return nil, errors.New("Windows private snapshot storage is not enabled")
+	return nil, errSnapshotWindows
 }
