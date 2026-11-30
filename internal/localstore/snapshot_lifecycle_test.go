@@ -454,3 +454,90 @@ func TestSnapshotConcurrentCreateAndCleanup(t *testing.T) {
 		t.Fatal("partials left behind", matches)
 	}
 }
+
+func snapshotFiles(t *testing.T, dir string) []string {
+	t.Helper()
+	var out []string
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if snapshotFilePattern.MatchString(e.Name()) {
+			out = append(out, e.Name())
+		}
+	}
+	return out
+}
+
+func TestSnapshotCreateCommitLockFailureReportsRollback(t *testing.T) {
+	cases := map[string]struct {
+		before   func(f snapFixture, cancel context.CancelFunc)
+		orphaned bool
+	}{
+		"context cancelled": {before: func(_ snapFixture, cancel context.CancelFunc) { cancel() }},
+		"lock unavailable": {before: func(f snapFixture, _ context.CancelFunc) {
+			lock := filepath.Join(f.store.Dir, ".snapshots.lock")
+			os.Remove(lock)
+			os.Symlink(filepath.Join(f.root, "elsewhere"), lock)
+		}},
+		"cancelled and rollback blocked": {orphaned: true, before: func(f snapFixture, cancel context.CancelFunc) {
+			cancel()
+			os.Chmod(f.store.Dir, 0500)
+		}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newSnapFixture(t)
+			keep := f.create(t, "unrelated")
+			before := snapshotFiles(t, f.store.Dir)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			snapshotBeforeCommit = func() { tc.before(f, cancel) }
+			defer func() { snapshotBeforeCommit = nil }()
+			_, err := f.store.Create(ctx, f.input(t, "pending", []byte("pending-bytes")))
+			os.Chmod(f.store.Dir, 0700)
+			lock := filepath.Join(f.store.Dir, ".snapshots.lock")
+			if info, e := os.Lstat(lock); e == nil && info.Mode()&os.ModeSymlink != 0 {
+				os.Remove(lock)
+			}
+			if err == nil {
+				t.Fatal("create succeeded without commit lock")
+			}
+			after := snapshotFiles(t, f.store.Dir)
+			if tc.orphaned {
+				if strings.Contains(err.Error(), "nothing created") || !strings.Contains(err.Error(), "possible orphan") {
+					t.Fatal("unconfirmed rollback misreported:", err)
+				}
+				var orphan string
+				for _, name := range after {
+					if strings.HasSuffix(name, ".part") {
+						orphan = strings.TrimSuffix(name, ".part")
+					}
+				}
+				if len(after) != len(before)+1 || orphan == "" {
+					t.Fatal("expected exactly one reported partial orphan", before, after)
+				}
+				held, aerr := f.store.Acquire(context.Background(), keep)
+				if aerr != nil {
+					t.Fatal("unrelated snapshot affected", aerr)
+				}
+				defer held.Release()
+				*f.now = time.Now().UTC().Add(2 * time.Hour)
+				res, cerr := f.store.Cleanup(context.Background())
+				if cerr != nil || exists(f.path(orphan, ".part")) || strings.Join(res.Removed, ",") != orphan || !exists(f.path(keep.ID, ".bin")) {
+					t.Fatalf("orphan not recoverable by cleanup: %+v %v", res, cerr)
+				}
+				return
+			}
+			if !strings.HasSuffix(err.Error(), "nothing created") {
+				t.Fatal("confirmed rollback not reported:", err)
+			}
+			if strings.Join(after, ",") != strings.Join(before, ",") {
+				t.Fatal("unreported orphan or foreign file touched", before, after)
+			}
+			lease, err := f.store.Acquire(context.Background(), keep)
+			if err != nil || string(lease.Data) != "unrelated" {
+				t.Fatal("unrelated snapshot affected", err)
+			}
+			lease.Release()
+		})
+	}
+}

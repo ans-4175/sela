@@ -32,6 +32,9 @@ const (
 
 var snapshotIDPattern = regexp.MustCompile(`^[a-f0-9]{32}$`)
 
+// snapshotBeforeCommit is a test seam invoked after the partial snapshot is written, before the commit lock.
+var snapshotBeforeCommit func()
+
 var errSnapshotMeta = errors.New("snapshot metadata missing, invalid or mismatched; nothing attempted")
 
 type SnapshotRef struct {
@@ -212,7 +215,9 @@ func (s SnapshotStore) Create(ctx context.Context, path string) (SnapshotRef, er
 	ref.ID = hex.EncodeToString(id[:])
 	part, bin, metaPath := s.file(ref.ID, ".part"), s.file(ref.ID, ".bin"), s.file(ref.ID, ".meta")
 	var f *os.File
+	entered := false
 	err = s.locked(ctx, func() error {
+		entered = true
 		fd, e := unix.Open(part, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
 		if e != nil {
 			return errors.New("cannot create private snapshot; nothing created")
@@ -225,6 +230,9 @@ func (s SnapshotStore) Create(ctx context.Context, path string) (SnapshotRef, er
 		return nil
 	})
 	if err != nil {
+		if !entered {
+			return SnapshotRef{}, errors.New("cannot acquire snapshot lock; nothing created")
+		}
 		return SnapshotRef{}, err
 	}
 	// Removal happens while the partial file is still flocked, so cleanup cannot race the rollback.
@@ -248,7 +256,12 @@ func (s SnapshotStore) Create(ctx context.Context, path string) (SnapshotRef, er
 	ref.SHA256 = hex.EncodeToString(h.Sum(nil))
 	now := s.now()
 	m := snapshotMeta{Kind: snapshotKind, ID: ref.ID, SHA256: ref.SHA256, Size: n, Created: now, RetainUntil: now.Add(SnapshotPendingTTL)}
+	if snapshotBeforeCommit != nil {
+		snapshotBeforeCommit()
+	}
+	entered = false
 	err = s.locked(ctx, func() error {
+		entered = true
 		for _, p := range []string{bin, metaPath} {
 			if _, e := os.Lstat(p); !errors.Is(e, os.ErrNotExist) {
 				return createFailure("snapshot collision", discard(s.Dir, part))
@@ -265,6 +278,10 @@ func (s SnapshotStore) Create(ctx context.Context, path string) (SnapshotRef, er
 		}
 		return nil
 	})
+	if err != nil && !entered {
+		// Only the partial file is ours here; .bin/.meta were never written by this create.
+		return abort("cannot acquire snapshot commit lock")
+	}
 	f.Close()
 	if err != nil {
 		return SnapshotRef{}, err
