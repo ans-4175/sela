@@ -56,6 +56,9 @@ func New(ctx context.Context, source oauth2.TokenSource) (*Clients, error) {
 	single.DisableKeepAlives = true
 	single.ForceAttemptHTTP2 = false
 	single.TLSNextProto = map[string]func(string, *tls.Conn) http.RoundTripper{}
+	protocols := new(http.Protocols)
+	protocols.SetHTTP1(true)
+	single.Protocols = protocols
 	clients.writeDriveHTTP = &http.Client{Transport: boundedReadTransport{base: &oauth2.Transport{Source: source, Base: single}}, Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	return clients, nil
 }

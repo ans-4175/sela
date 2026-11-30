@@ -22,7 +22,7 @@ func TestDriveProductionWriteTransportDisablesReuseAndHTTP2(t *testing.T) {
 		t.Fatal("write transport has no guarded token source")
 	}
 	base, ok := auth.Base.(*http.Transport)
-	if !ok || !base.DisableKeepAlives || base.ForceAttemptHTTP2 || base.TLSNextProto == nil || len(base.TLSNextProto) != 0 {
+	if !ok || !base.DisableKeepAlives || base.ForceAttemptHTTP2 || base.TLSNextProto == nil || len(base.TLSNextProto) != 0 || base.Protocols == nil || !base.Protocols.HTTP1() || base.Protocols.HTTP2() || base.Protocols.UnencryptedHTTP2() {
 		t.Fatal("write transport can reuse connections or negotiate HTTP/2")
 	}
 	if c.writeDriveHTTP.CheckRedirect == nil {
