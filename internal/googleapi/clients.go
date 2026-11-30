@@ -11,6 +11,7 @@ import (
 	"github.com/ans-4175/sela/internal/plans"
 	"golang.org/x/oauth2"
 	"google.golang.org/api/calendar/v3"
+	"google.golang.org/api/drive/v3"
 	"google.golang.org/api/gmail/v1"
 	googleerrors "google.golang.org/api/googleapi"
 	identity "google.golang.org/api/oauth2/v2"
@@ -29,6 +30,8 @@ type Clients struct {
 	identity     *identity.Service
 	people       *people.Service
 	readPeople   *people.Service
+	readDrive    *drive.Service
+	contentDrive *drive.Service
 }
 
 func New(ctx context.Context, source oauth2.TokenSource) (*Clients, error) {
@@ -76,7 +79,20 @@ func NewWithHTTP(ctx context.Context, c *http.Client) (*Clients, error) {
 	if err != nil {
 		return nil, errors.New("cannot initialize bounded People reads")
 	}
-	return &Clients{mail: g, calendar: cal, identity: id, readMail: reads, readCalendar: readCal, people: contacts, readPeople: readContacts}, nil
+	driveMetadataClient := limited
+	driveMetadataClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	readDrive, err := drive.NewService(ctx, option.WithHTTPClient(&driveMetadataClient))
+	if err != nil {
+		return nil, errors.New("cannot initialize bounded Drive reads")
+	}
+	contentClient := *c
+	contentClient.Transport = driveContentTransport{base: base}
+	contentClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	contentDrive, err := drive.NewService(ctx, option.WithHTTPClient(&contentClient))
+	if err != nil {
+		return nil, errors.New("cannot initialize Drive content reads")
+	}
+	return &Clients{mail: g, calendar: cal, identity: id, readMail: reads, readCalendar: readCal, people: contacts, readPeople: readContacts, readDrive: readDrive, contentDrive: contentDrive}, nil
 }
 func safe(err error) error {
 	if err == nil {

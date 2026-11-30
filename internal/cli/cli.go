@@ -8,6 +8,7 @@ import (
 	"github.com/ans-4175/sela/internal/googleapi"
 	"github.com/ans-4175/sela/internal/plans"
 	"io"
+	"path/filepath"
 	"strings"
 )
 
@@ -41,14 +42,18 @@ func (a *App) Run(ctx context.Context, args []string) error {
 		if len(args) != 2 {
 			return errors.New("auth scopes takes no arguments")
 		}
-		return encode(a.Out, map[string]any{"default": auth.Scopes(), "calendar_write_opt_in": auth.ProfileScopes(true, false), "mail_modify_opt_in": auth.MailModifyScope, "calendar_freebusy_opt_in": auth.CalendarFreeBusyScope, "contacts_opt_in": auth.ContactsScope, "granted": false})
+		return encode(a.Out, map[string]any{"default": auth.Scopes(), "calendar_write_opt_in": auth.ProfileScopes(true, false), "mail_modify_opt_in": auth.MailModifyScope, "calendar_freebusy_opt_in": auth.CalendarFreeBusyScope, "contacts_opt_in": auth.ContactsScope, "drive_readonly_opt_in": auth.DriveReadonlyScope, "granted": false})
 	}
 	alias, id, query, page, calendarID, start, end, file, action, profile, clientFile := "", "", "", "", "", "", "", "", "", "", ""
 	limit := int64(20)
-	reconsent, mailModify, markRead, freeBusy, contacts := false, false, false, false, false
+	reconsent, mailModify, markRead, freeBusy, contacts, driveReadonly := false, false, false, false, false, false
 	idsValue, source, category := "", "", ""
 	includeSpam := false
 	duplicatesHash := ""
+	folder, format, output, before := "", "", "", ""
+	if args[0] == "drive" {
+		limit = 200
+	}
 	approval := plans.ChatApproval{}
 	allowed := map[string]*string{"account": &alias}
 	switch args[0] + " " + args[1] {
@@ -68,6 +73,24 @@ func (a *App) Run(ctx context.Context, args []string) error {
 		allowed["id"] = &id
 		allowed["source"] = &source
 		allowed["category"] = &category
+	case "drive search":
+		allowed["query"] = &query
+		allowed["folder"] = &folder
+		allowed["page"] = &page
+		allowed["before"] = &before
+	case "drive list":
+		allowed["folder"] = &folder
+		allowed["page"] = &page
+		allowed["before"] = &before
+	case "drive get":
+		allowed["id"] = &id
+	case "drive read":
+		allowed["id"] = &id
+		allowed["format"] = &format
+		allowed["out"] = &output
+	case "drive audit":
+		allowed["page"] = &page
+		allowed["before"] = &before
 	case "contacts search":
 		allowed["query"] = &query
 	case "contacts get":
@@ -100,7 +123,7 @@ func (a *App) Run(ctx context.Context, args []string) error {
 		return errors.New("unsupported command; no raw API/force/draft-send-by-ID/Calendar admin available")
 	}
 	numbers := map[string]*int64{}
-	if args[1] == "search" || args[0] == "calendar" && (args[1] == "list" || args[1] == "events") {
+	if args[1] == "search" || args[0] == "drive" && (args[1] == "audit" || args[1] == "list") || args[0] == "calendar" && (args[1] == "list" || args[1] == "events") {
 		numbers["limit"] = &limit
 	}
 	booleans := map[string]*bool{}
@@ -109,6 +132,7 @@ func (a *App) Run(ctx context.Context, args []string) error {
 		booleans["mail-modify"] = &mailModify
 		booleans["calendar-freebusy"] = &freeBusy
 		booleans["contacts"] = &contacts
+		booleans["drive-readonly"] = &driveReadonly
 	}
 	if args[0] == "mail" && args[1] == "search" {
 		booleans["include-spam"] = &includeSpam
@@ -118,6 +142,11 @@ func (a *App) Run(ctx context.Context, args []string) error {
 	}
 	if e := parse(args[0]+" "+args[1], args[2:], allowed, numbers, booleans); e != nil {
 		return e
+	}
+	if args[0] == "drive" {
+		if err := googleapi.ValidateDriveBefore(before); err != nil {
+			return err
+		}
 	}
 	if args[0] == "plan" && args[1] == "approve" {
 		if err := approval.Validate(); err != nil {
@@ -165,6 +194,31 @@ func (a *App) Run(ctx context.Context, args []string) error {
 		if err := googleapi.ValidateSearch(query, limit); err != nil {
 			return err
 		}
+	case "drive search":
+		if err := googleapi.ValidateDriveSearch(query, folder, page, limit); err != nil {
+			return err
+		}
+	case "drive list":
+		if !googleapi.ValidDriveID(folder) || limit < 1 || limit > 200 {
+			return errors.New("explicit valid folder ID and limit 1-200 required")
+		}
+	case "drive get", "drive read":
+		if !googleapi.ValidDriveID(id) {
+			return errors.New("exact Drive file ID required")
+		}
+		if args[1] == "read" && format != "" && format != "text" && format != "pdf" && format != "csv" && format != "download" {
+			return errors.New("invalid Drive read format")
+		}
+		if args[1] == "read" && (format == "pdf" || format == "download") && output == "" {
+			return errors.New("binary format requires explicit --out")
+		}
+		if output != "" && (!filepath.IsAbs(output) || filepath.Clean(output) != output || output == "/") {
+			return errors.New("output must be an explicit clean absolute file path")
+		}
+	case "drive audit":
+		if limit < 1 || limit > 200 {
+			return errors.New("Drive limit 1-200 required")
+		}
 	case "contacts search":
 		if err := googleapi.ValidateContactSearch(query, limit); err != nil {
 			return err
@@ -200,9 +254,11 @@ func (a *App) Run(ctx context.Context, args []string) error {
 	}
 	switch args[0] {
 	case "auth":
-		return a.authCommand(ctx, args[1], account, clientFile, profile, reconsent, mailModify, freeBusy, contacts)
+		return a.authCommand(ctx, args[1], account, clientFile, profile, reconsent, mailModify, freeBusy, contacts, driveReadonly)
 	case "plan":
 		return a.planCommand(ctx, args[1], account, id, approval)
+	case "drive":
+		return a.driveCommand(ctx, account, args[1], query, folder, id, page, before, format, output, limit)
 	case "contacts":
 		return a.contactsCommand(ctx, account, args[1], query, id, action, file, limit, duplicatesHash)
 	case "mail":

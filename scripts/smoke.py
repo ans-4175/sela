@@ -34,7 +34,7 @@ def main():
             return result.stdout
 
         assert "--user-approval" in run("--help")
-        for topic in [None, "gmail", "calendar", "contacts", "workflows", "safety", "doctor", "availability", "brief", "thread"]:
+        for topic in [None, "gmail", "calendar", "contacts", "drive", "workflows", "safety", "doctor", "availability", "brief", "thread"]:
             assert len(run("--skill", *([topic] if topic else []))) > 100
         metadata = json.loads(run("version"))
         assert metadata["version"] and metadata["commit"] and metadata["platform"]
@@ -51,6 +51,8 @@ def main():
         run("calendar", "availability", "--account", "missing", "--file", str(root / "absent.json"), error="cannot open")
         assert not (root / "config").exists(), "discovery/invalid reads wrote state"
         run("mail", "search", "--account", "missing", error="explicit query")
+        run("drive", "read", "--account", "missing", "--id", "id1", "--format", "pdf", error="requires explicit --out")
+        run("drive", "get", "--account", "missing", "--id", "../bad", error="file ID")
         run("plan", "approve", "--account", "missing", "--id", "a" * 32, error="--user-approval")
         if os.name == "nt":
             run("account", "add", "--name", "fixture", "--email", "person@example.test", error="Windows private storage is not enabled")

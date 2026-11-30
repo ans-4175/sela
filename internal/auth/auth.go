@@ -22,6 +22,7 @@ import (
 const MailModifyScope = "https://www.googleapis.com/auth/gmail.modify"
 const CalendarFreeBusyScope = "https://www.googleapis.com/auth/calendar.events.freebusy"
 const ContactsScope = "https://www.googleapis.com/auth/contacts"
+const DriveReadonlyScope = "https://www.googleapis.com/auth/drive.readonly"
 
 // ConnectionScopes preserves legacy profiles; free/busy is an independent explicit opt-in.
 func ConnectionScopes(calendarWrite, mailModify, freeBusy bool) []string {
@@ -36,6 +37,14 @@ func ConnectionScopesWithContacts(calendarWrite, mailModify, freeBusy, contacts 
 	scopes := ConnectionScopes(calendarWrite, mailModify, freeBusy)
 	if contacts {
 		scopes = append(scopes, ContactsScope)
+	}
+	return scopes
+}
+
+func ConnectionScopesWithDrive(calendarWrite, mailModify, freeBusy, contacts, driveReadonly bool) []string {
+	scopes := ConnectionScopesWithContacts(calendarWrite, mailModify, freeBusy, contacts)
+	if driveReadonly {
+		scopes = append(scopes, DriveReadonlyScope)
 	}
 	return scopes
 }

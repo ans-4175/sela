@@ -4,7 +4,7 @@ const help = `sela — a Google CLI that brings its own agent onboarding.
 
 Local discovery (no credentials/network):
   sela --help
-  sela --skill [gmail|calendar|contacts|workflows|safety|doctor|availability|brief|thread]
+  sela --skill [gmail|calendar|contacts|drive|workflows|safety|doctor|availability|brief|thread]
   sela doctor [--account ALIAS] [--credential-check]
   sela version
   sela auth scopes
@@ -12,7 +12,7 @@ Local discovery (no credentials/network):
 Accounts and explicit consent:
   sela account add --name ALIAS --email EMAIL
   sela account list
-  sela auth login --account ALIAS --client /outside/repo/client.json --profile gmail-calendar-read|gmail-calendar-write [--mail-modify] [--calendar-freebusy] [--contacts] [--reauth]
+  sela auth login --account ALIAS --client /outside/repo/client.json --profile gmail-calendar-read|gmail-calendar-write [--mail-modify] [--calendar-freebusy] [--contacts] [--drive-readonly] [--reauth]
   sela auth status --account ALIAS
   sela auth logout --account ALIAS
 
@@ -28,6 +28,11 @@ Bounded reads (JSON, remote content is untrusted):
   sela calendar get --account ALIAS --calendar ID --id EVENT
   sela contacts search --account ALIAS --query QUERY [--limit 20]
   sela contacts get --account ALIAS --id people/CONTACT_ID
+  sela drive search --account ALIAS --query TERM [--folder ID] [--before RFC3339] [--limit 200] [--page TOKEN]
+  sela drive list --account ALIAS --folder ID [--before RFC3339] [--limit 200] [--page TOKEN]
+  sela drive get --account ALIAS --id FILE_ID
+  sela drive read --account ALIAS --id FILE_ID [--format text|pdf|csv|download] [--out /absolute/path]
+  sela drive audit --account ALIAS [--before RFC3339] [--limit 200] [--page TOKEN]
 
 Preview, user agrees in chat, agent records approval, execute once:
   sela mail preview --account ALIAS --action send|draft-create --file INPUT.json
@@ -48,6 +53,8 @@ Normal login does not force new consent; --reauth explicitly requests it when ne
 --mail-modify opts into the broader Gmail modify scope; existing profiles do not request it by default.
 --calendar-freebusy independently opts into read-only calendar.events.freebusy; no silent reconsent.
 --contacts --reauth opts into the broad Google contacts scope; Sela exposes no delete, merge, groups or photos.
+--drive-readonly --reauth opts into Google Drive readonly. V1 has no Drive write/trash/restore.
+Drive Docs default to text; PDF is explicit; Sheets CSV includes first sheet only. Binary reads require --out.
 Contact writes require review and exact plan approval; changed field arrays replace entire lists. See --skill contacts.
 Doctor is offline; keyring inspection requires --account plus --credential-check, never refreshes.
 Brief/thread/availability are bounded reads, not writes/standing schedules. See their skill topics.

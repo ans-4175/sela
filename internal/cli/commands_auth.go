@@ -40,7 +40,7 @@ func (a *App) accountCommand(ctx context.Context, args []string) error {
 	}
 	return encode(a.Out, map[string]any{"account": account, "authenticated": false})
 }
-func (a *App) authCommand(ctx context.Context, cmd string, account accounts.Account, clientFile, profile string, reconsent, mailModify, freeBusy, contacts bool) error {
+func (a *App) authCommand(ctx context.Context, cmd string, account accounts.Account, clientFile, profile string, reconsent, mailModify, freeBusy, contacts, driveReadonly bool) error {
 	dir, locks, e := a.paths()
 	if e != nil {
 		return e
@@ -48,6 +48,9 @@ func (a *App) authCommand(ctx context.Context, cmd string, account accounts.Acco
 	if cmd == "login" {
 		if profile != "gmail-calendar-read" && profile != "gmail-calendar-write" {
 			return errors.New("explicit --profile gmail-calendar-read|gmail-calendar-write required; compose includes send")
+		}
+		if driveReadonly && !reconsent {
+			return errors.New("Drive access requires --drive-readonly --reauth and fresh browser consent")
 		}
 		if contacts && !reconsent {
 			return errors.New("contacts access requires --contacts --reauth and fresh browser consent")
@@ -61,7 +64,7 @@ func (a *App) authCommand(ctx context.Context, cmd string, account accounts.Acco
 			return e
 		}
 		write := profile == "gmail-calendar-write"
-		cfg.Scopes = auth.ConnectionScopesWithContacts(write, mailModify, freeBusy, contacts)
+		cfg.Scopes = auth.ConnectionScopesWithDrive(write, mailModify, freeBusy, contacts, driveReadonly)
 		ctx = context.WithValue(ctx, oauth2.HTTPClient, &http.Client{Timeout: 30 * time.Second})
 		token, e := auth.Login(ctx, cfg, a.Out, reconsent)
 		if e != nil {
@@ -78,18 +81,18 @@ func (a *App) authCommand(ctx context.Context, cmd string, account accounts.Acco
 			return e
 		}
 		e = localstore.WithLock(ctx, auth.LockPath(locks, account.CredentialKey()), func() error {
-			if e := localstore.Write(filepath.Join(dir, account.Name+".json"), Connection{Ready: false, Client: data, CalendarWrite: write, MailModify: mailModify, CalendarFreeBusy: freeBusy, Contacts: contacts}); e != nil {
+			if e := localstore.Write(filepath.Join(dir, account.Name+".json"), Connection{Ready: false, Client: data, CalendarWrite: write, MailModify: mailModify, CalendarFreeBusy: freeBusy, Contacts: contacts, DriveReadonly: driveReadonly}); e != nil {
 				return e
 			}
 			if a.Credentials.Save(account.CredentialKey(), token) != nil {
 				return credentials.ErrUnavailable
 			}
-			return localstore.Write(filepath.Join(dir, account.Name+".json"), Connection{Ready: true, Client: data, CalendarWrite: write, MailModify: mailModify, CalendarFreeBusy: freeBusy, Contacts: contacts})
+			return localstore.Write(filepath.Join(dir, account.Name+".json"), Connection{Ready: true, Client: data, CalendarWrite: write, MailModify: mailModify, CalendarFreeBusy: freeBusy, Contacts: contacts, DriveReadonly: driveReadonly})
 		})
 		if e != nil {
 			return e
 		}
-		return encode(a.Out, map[string]any{"account": account, "authenticated": true, "calendar_write": write, "mail_modify": mailModify, "calendar_freebusy": freeBusy, "contacts": contacts})
+		return encode(a.Out, map[string]any{"account": account, "authenticated": true, "calendar_write": write, "mail_modify": mailModify, "calendar_freebusy": freeBusy, "contacts": contacts, "drive_readonly": driveReadonly})
 	}
 	if cmd == "status" {
 		var exists bool

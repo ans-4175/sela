@@ -26,6 +26,7 @@ type Connection struct {
 	MailModify       bool            `json:"mail_modify,omitempty"`
 	CalendarFreeBusy bool            `json:"calendar_freebusy,omitempty"`
 	Contacts         bool            `json:"contacts,omitempty"`
+	DriveReadonly    bool            `json:"drive_readonly,omitempty"`
 }
 type App struct {
 	Out          io.Writer
@@ -102,7 +103,7 @@ func (a *App) connection(account accounts.Account) (Connection, *oauth2.Config, 
 	if e != nil {
 		return c, nil, e
 	}
-	cfg.Scopes = auth.ConnectionScopesWithContacts(c.CalendarWrite, c.MailModify, c.CalendarFreeBusy, c.Contacts)
+	cfg.Scopes = auth.ConnectionScopesWithDrive(c.CalendarWrite, c.MailModify, c.CalendarFreeBusy, c.Contacts, c.DriveReadonly)
 	return c, cfg, nil
 }
 func (a *App) client(ctx context.Context, account accounts.Account) (*googleapi.Clients, Connection, error) {
@@ -120,7 +121,7 @@ func (a *App) client(ctx context.Context, account accounts.Account) (*googleapi.
 		if err != nil {
 			return err
 		}
-		if string(current.Client) != string(conn.Client) || current.CalendarWrite != conn.CalendarWrite || current.MailModify != conn.MailModify || current.CalendarFreeBusy != conn.CalendarFreeBusy || current.Contacts != conn.Contacts {
+		if string(current.Client) != string(conn.Client) || current.CalendarWrite != conn.CalendarWrite || current.MailModify != conn.MailModify || current.CalendarFreeBusy != conn.CalendarFreeBusy || current.Contacts != conn.Contacts || current.DriveReadonly != conn.DriveReadonly {
 			return errors.New("OAuth configuration changed; restart command")
 		}
 		return nil
