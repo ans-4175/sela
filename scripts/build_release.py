@@ -104,15 +104,17 @@ def main():
 
 Commit: `{commit}`
 
-## Read-workflow additions
+## Changes
 
 - `sela doctor`: offline diagnosis; keyring inspection is opt-in and reports metadata only, never refreshes credentials.
 - `sela calendar availability`: selected-calendar free/busy gaps, explicit window/timezone/duration; incomplete calendar coverage fails closed. Requires separate `--calendar-freebusy` login opt-in and human browser consent; old profiles/connections are unchanged.
 - `sela brief`: bounded agenda and email metadata bundle with explicit partial results/pagination; no background schedule or bundled model.
 - `sela mail thread`: metadata plus selected latest message bodies with capped plain-text excerpts and explicit omissions; read-only, no reply/draft/mark-read.
 - Embedded guides: `doctor`, `availability`, `brief`, `thread`, plus updated existing workflows.
+- Gmail Trash: exact-ID and bounded batches of up to 500, with individual writes, readback, durable progress and stop-on-unknown.
+- Google Contacts: explicit opt-in search and detail, plus create/update through exact approval plans. `sela --skill contacts` explains duplicate review, complete-field replacement and scope limitations. Google’s Contacts scope also permits operations Sela does not expose.
 
-These additions have synthetic/offline tests, not user-account live proof. Real natural token expiry/refresh remains unverified. Existing action-approval and single-attempt boundaries are unchanged.
+Contacts search has limited live read evidence on one macOS account; contact create/update have synthetic/offline tests only and have not been live-tested. Other read-workflow additions have synthetic/offline tests, not broad user-account live proof. Real natural token expiry/refresh remains unverified. Existing action-approval and single-attempt boundaries are unchanged.
 
 ## Assets and support boundaries
 
