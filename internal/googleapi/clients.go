@@ -53,6 +53,12 @@ func New(ctx context.Context, source oauth2.TokenSource) (*Clients, error) {
 	} else {
 		single = &http.Transport{Proxy: http.ProxyFromEnvironment}
 	}
+	if single.TLSClientConfig == nil {
+		single.TLSClientConfig = &tls.Config{}
+	} else {
+		single.TLSClientConfig = single.TLSClientConfig.Clone()
+	}
+	single.TLSClientConfig.NextProtos = []string{"http/1.1"}
 	single.DisableKeepAlives = true
 	single.ForceAttemptHTTP2 = false
 	single.TLSNextProto = map[string]func(string, *tls.Conn) http.RoundTripper{}
