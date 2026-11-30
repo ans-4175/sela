@@ -3,6 +3,7 @@ package googleapi
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,16 +24,17 @@ import (
 )
 
 type Clients struct {
-	mail          *gmail.Service
-	readMail      *gmail.Service
-	calendar      *calendar.Service
-	readCalendar  *calendar.Service
-	identity      *identity.Service
-	people        *people.Service
-	readPeople    *people.Service
-	readDrive     *drive.Service
-	contentDrive  *drive.Service
-	readDriveHTTP *http.Client
+	mail           *gmail.Service
+	readMail       *gmail.Service
+	calendar       *calendar.Service
+	readCalendar   *calendar.Service
+	identity       *identity.Service
+	people         *people.Service
+	readPeople     *people.Service
+	readDrive      *drive.Service
+	contentDrive   *drive.Service
+	readDriveHTTP  *http.Client
+	writeDriveHTTP *http.Client
 }
 
 func New(ctx context.Context, source oauth2.TokenSource) (*Clients, error) {
@@ -40,7 +42,22 @@ func New(ctx context.Context, source oauth2.TokenSource) (*Clients, error) {
 		return nil, errors.New("explicit token source required")
 	}
 	client := &http.Client{Transport: &oauth2.Transport{Source: source, Base: http.DefaultTransport}, Timeout: 30 * time.Second}
-	return NewWithHTTP(ctx, client)
+	clients, err := NewWithHTTP(ctx, client)
+	if err != nil {
+		return nil, err
+	}
+	base, ok := http.DefaultTransport.(*http.Transport)
+	var single *http.Transport
+	if ok {
+		single = base.Clone()
+	} else {
+		single = &http.Transport{Proxy: http.ProxyFromEnvironment}
+	}
+	single.DisableKeepAlives = true
+	single.ForceAttemptHTTP2 = false
+	single.TLSNextProto = map[string]func(string, *tls.Conn) http.RoundTripper{}
+	clients.writeDriveHTTP = &http.Client{Transport: boundedReadTransport{base: &oauth2.Transport{Source: source, Base: single}}, Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return clients, nil
 }
 func NewWithHTTP(ctx context.Context, c *http.Client) (*Clients, error) {
 	if c == nil {
@@ -93,7 +110,7 @@ func NewWithHTTP(ctx context.Context, c *http.Client) (*Clients, error) {
 	if err != nil {
 		return nil, errors.New("cannot initialize Drive content reads")
 	}
-	return &Clients{mail: g, calendar: cal, identity: id, readMail: reads, readCalendar: readCal, people: contacts, readPeople: readContacts, readDrive: readDrive, contentDrive: contentDrive, readDriveHTTP: &driveMetadataClient}, nil
+	return &Clients{mail: g, calendar: cal, identity: id, readMail: reads, readCalendar: readCal, people: contacts, readPeople: readContacts, readDrive: readDrive, contentDrive: contentDrive, readDriveHTTP: &driveMetadataClient, writeDriveHTTP: &driveMetadataClient}, nil
 }
 func safe(err error) error {
 	if err == nil {

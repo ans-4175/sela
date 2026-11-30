@@ -28,6 +28,9 @@ func TestDriveShareGrantExplicitOneAttemptAndReadback(t *testing.T) {
 			}
 			return reply(200, `{"permissions":[]}`), nil
 		case r.Method == "POST" && r.URL.Path == "/drive/v3/files/id1/permissions":
+			if !r.Close {
+				t.Fatal("permission mutation permits connection reuse")
+			}
 			posts++
 			if r.URL.Query().Get("sendNotificationEmail") != "false" || r.URL.Query().Has("transferOwnership") {
 				t.Fatal("unexpected notification or ownership option")

@@ -67,7 +67,7 @@ func readDriveCreateResult(res *http.Response) (string, error) {
 	return body.ID, nil
 }
 func (c *Clients) driveCreateRequest(ctx context.Context, method string, u *url.URL, body io.Reader, contentType string, headers map[string]string) (*http.Response, error) {
-	if c.readDriveHTTP == nil {
+	if c.writeDriveHTTP == nil {
 		return nil, errors.New("Drive client unavailable")
 	}
 	req, err := http.NewRequestWithContext(ctx, method, u.String(), body)
@@ -80,7 +80,8 @@ func (c *Clients) driveCreateRequest(ctx context.Context, method string, u *url.
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
-	res, err := c.readDriveHTTP.Do(req)
+	req.Close = true
+	res, err := c.writeDriveHTTP.Do(req)
 	if err != nil {
 		return nil, errors.New("Drive create outcome unknown; response withheld")
 	}

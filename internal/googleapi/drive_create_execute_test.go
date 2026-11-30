@@ -32,6 +32,9 @@ func createClientForTest(t *testing.T, data []byte, badLocation bool) (*Clients,
 		case r.Method == "GET" && r.URL.Path == "/drive/v3/files/new1":
 			return reply(200, `{"id":"new1","name":"fixture.txt","mimeType":"text/plain","version":"1","parents":["p1"],"trashed":false,"owners":[{"emailAddress":"owner@example.test"}],"capabilities":{}}`), nil
 		case r.Method == "POST" && r.URL.Path == "/upload/drive/v3/files":
+			if !r.Close {
+				t.Fatal("upload request permits connection reuse")
+			}
 			post++
 			if r.URL.Query().Get("uploadType") == "resumable" {
 				if r.Header.Get("X-Upload-Content-Length") == "" || r.Header.Get("X-Upload-Content-Type") != "text/plain" {
@@ -54,6 +57,9 @@ func createClientForTest(t *testing.T, data []byte, badLocation bool) (*Clients,
 			}
 			return reply(200, `{"id":"new1"}`), nil
 		case r.Method == "PUT" && r.URL.Path == "/upload/drive/v3/files":
+			if !r.Close {
+				t.Fatal("upload request permits connection reuse")
+			}
 			put++
 			b, _ := io.ReadAll(r.Body)
 			if len(b) != len(data) {

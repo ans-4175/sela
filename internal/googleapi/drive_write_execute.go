@@ -73,10 +73,11 @@ func (c *Clients) DrivePerformChange(ctx context.Context, p plans.Plan) (json.Ra
 		return nil, errors.New("cannot construct Drive change")
 	}
 	req.Header.Set("Content-Type", "application/json")
-	if c.readDriveHTTP == nil {
+	if c.writeDriveHTTP == nil {
 		return nil, errors.New("Drive client unavailable")
 	}
-	res, err := c.readDriveHTTP.Do(req)
+	req.Close = true
+	res, err := c.writeDriveHTTP.Do(req)
 	if err != nil {
 		return nil, errors.New("Drive write outcome unknown; response withheld")
 	}

@@ -33,6 +33,9 @@ func TestDrivePerformRenameExactlyOnePatchAndReadback(t *testing.T) {
 	patches := 0
 	c, _ := NewWithHTTP(context.Background(), &http.Client{Transport: roundtrip(func(r *http.Request) (*http.Response, error) {
 		if r.Method == "PATCH" {
+			if !r.Close {
+				t.Fatal("mutation permits connection reuse")
+			}
 			patches++
 			if r.URL.Path != "/drive/v3/files/id1" {
 				t.Fatal("wrong target")
