@@ -13,7 +13,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func writeDriveOutput(path string, data []byte) error {
+func writePrivateOutput(path string, data []byte) error {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path || path == "/" {
 		return errors.New("output must be an explicit clean absolute file path")
 	}

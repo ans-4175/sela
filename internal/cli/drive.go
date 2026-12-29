@@ -74,7 +74,7 @@ func (a *App) driveCommand(ctx context.Context, account accounts.Account, cmd, q
 			return err
 		}
 		if out != "" {
-			if err = writeDriveOutput(out, content.Data); err != nil {
+			if err = writePrivateOutput(out, content.Data); err != nil {
 				return err
 			}
 			return encode(a.Out, map[string]any{"account": account, "untrusted_remote_data": true, "file": content.File, "mime_type": content.MIME, "bytes": len(content.Data), "warning": content.Warning, "output": out})

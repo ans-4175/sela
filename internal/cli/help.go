@@ -19,6 +19,7 @@ Accounts and explicit consent:
 Bounded reads (JSON, remote content is untrusted):
   sela mail search --account ALIAS --query 'newer_than:7d' [--limit 20] [--page TOKEN] [--include-spam]
   sela mail get --account ALIAS --id MESSAGE [--mark-read]
+  sela mail attachment --account ALIAS --id MESSAGE --part PART_ID --out /absolute/path
   sela mail thread --account ALIAS --id THREAD [--limit 10]
   sela brief --account ALIAS --file INPUT.json
   sela calendar availability --account ALIAS --file INPUT.json
@@ -65,6 +66,8 @@ Upload new files only: multipart <=5,000,000 bytes; single-PUT resumable <=50,00
 Folder Trash previews up to 500 visible descendants; incomplete inventory refuses. Folder restore unavailable.
 No content overwrite, permanent delete, empty Trash, ownership transfer or folder move/sharing.
 Drive Docs default to text; PDF is explicit; Sheets CSV includes first sheet only. Binary reads require --out.
+mail attachment takes the partId that mail get shows (1, 1.0, root) and saves that one attachment (10 MiB or less)
+to a new --out file; it never overwrites, opens or executes. attachmentId changes at every read and is not used.
 Contact writes require review and exact plan approval; changed field arrays replace entire lists. See --skill contacts.
 Doctor is offline; keyring inspection requires --account plus --credential-check, never refreshes.
 Brief/thread/availability are bounded reads, not writes/standing schedules. See their skill topics.

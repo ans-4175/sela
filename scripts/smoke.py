@@ -34,6 +34,8 @@ def main():
             return result.stdout
 
         assert "--user-approval" in run("--help")
+        assert "mail attachment --account ALIAS" in run("--help")
+        assert "mail attachment" in run("--skill", "gmail")
         for topic in [None, "gmail", "calendar", "contacts", "drive", "workflows", "safety", "doctor", "availability", "brief", "thread"]:
             assert len(run("--skill", *([topic] if topic else []))) > 100
         metadata = json.loads(run("version"))
@@ -54,6 +56,9 @@ def main():
         assert not (root / "config").exists(), "discovery/invalid reads wrote state"
         run("mail", "search", "--account", "missing", error="explicit query")
         run("drive", "read", "--account", "missing", "--id", "id1", "--format", "pdf", error="requires explicit --out")
+        run("mail", "attachment", "--account", "missing", "--id", "m1", "--part", "1", error="requires explicit --out")
+        run("mail", "attachment", "--account", "missing", "--id", "m1", "--part", "1", "--out", "relative.pdf", error="clean absolute")
+        run("mail", "attachment", "--account", "missing", "--id", "m1", "--part", "../1", "--out", str(root / "b.pdf"), error="part ID")
         run("drive", "get", "--account", "missing", "--id", "../bad", error="file ID")
         run("plan", "approve", "--account", "missing", "--id", "a" * 32, error="--user-approval")
         if os.name == "nt":

@@ -27,6 +27,7 @@ type Clients struct {
 	mail           *gmail.Service
 	writeMail      *gmail.Service
 	readMail       *gmail.Service
+	attachmentMail *gmail.Service
 	calendar       *calendar.Service
 	readCalendar   *calendar.Service
 	identity       *identity.Service
@@ -124,11 +125,18 @@ func NewWithHTTP(ctx context.Context, c *http.Client) (*Clients, error) {
 	if err != nil {
 		return nil, errors.New("cannot initialize Drive content reads")
 	}
+	attachmentClient := *c
+	attachmentClient.Transport = mailAttachmentTransport{base: base}
+	attachmentClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	attachmentMail, err := gmail.NewService(ctx, option.WithHTTPClient(&attachmentClient))
+	if err != nil {
+		return nil, errors.New("cannot initialize bounded Gmail attachment reads")
+	}
 	writeMail, err := gmail.NewService(ctx, option.WithHTTPClient(&driveMetadataClient))
 	if err != nil {
 		return nil, errors.New("cannot initialize one-shot Gmail client")
 	}
-	return &Clients{mail: g, writeMail: writeMail, calendar: cal, identity: id, readMail: reads, readCalendar: readCal, people: contacts, readPeople: readContacts, readDrive: readDrive, contentDrive: contentDrive, readDriveHTTP: &driveMetadataClient, writeDriveHTTP: &driveMetadataClient}, nil
+	return &Clients{mail: g, writeMail: writeMail, attachmentMail: attachmentMail, calendar: cal, identity: id, readMail: reads, readCalendar: readCal, people: contacts, readPeople: readContacts, readDrive: readDrive, contentDrive: contentDrive, readDriveHTTP: &driveMetadataClient, writeDriveHTTP: &driveMetadataClient}, nil
 }
 func safe(err error) error {
 	if err == nil {

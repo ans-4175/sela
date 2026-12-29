@@ -8,6 +8,7 @@ import (
 	"github.com/ans-4175/sela/internal/googleapi"
 	"github.com/ans-4175/sela/internal/plans"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 )
@@ -65,6 +66,7 @@ func (a *App) Run(ctx context.Context, args []string) error {
 	includeSpam := false
 	duplicatesHash := ""
 	folder, format, output, before := "", "", "", ""
+	part := ""
 	if args[0] == "drive" {
 		limit = 200
 	}
@@ -80,6 +82,10 @@ func (a *App) Run(ctx context.Context, args []string) error {
 		allowed["page"] = &page
 	case "mail get", "draft get":
 		allowed["id"] = &id
+	case "mail attachment":
+		allowed["id"] = &id
+		allowed["part"] = &part
+		allowed["out"] = &output
 	case "mail preview":
 		allowed["file"] = &file
 		allowed["action"] = &action
@@ -267,6 +273,22 @@ func (a *App) Run(ctx context.Context, args []string) error {
 		if args[0] == "calendar" && strings.TrimSpace(calendarID) == "" {
 			return errors.New("explicit calendar ID required")
 		}
+	case "mail attachment":
+		if err := actions.ValidateMessageIDs([]string{id}); err != nil {
+			return err
+		}
+		if !googleapi.ValidAttachmentPart(part) {
+			return errors.New("exact message part ID required, for example 1 or 1.0 from mail get")
+		}
+		if output == "" {
+			return errors.New("attachment download requires explicit --out; no local file created")
+		}
+		if !filepath.IsAbs(output) || filepath.Clean(output) != output || output == "/" {
+			return errors.New("output must be an explicit clean absolute file path")
+		}
+		if _, e := os.Lstat(output); e == nil {
+			return errors.New("output file already exists; nothing downloaded or overwritten")
+		}
 	}
 	account, e := a.account(alias)
 	if e != nil {
@@ -285,6 +307,9 @@ func (a *App) Run(ctx context.Context, args []string) error {
 	case "contacts":
 		return a.contactsCommand(ctx, account, args[1], query, id, action, file, limit, duplicatesHash)
 	case "mail":
+		if args[1] == "attachment" {
+			return a.mailAttachment(ctx, account, id, part, output)
+		}
 		if args[1] == "get" && markRead {
 			return a.readAndPreview(ctx, account, id)
 		}

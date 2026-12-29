@@ -130,12 +130,21 @@ Enable Google People API and declare `https://www.googleapis.com/auth/contacts`,
 ```sh
 sela mail search --account personal --query 'newer_than:7d' --limit 20
 sela mail get --account personal --id MESSAGE_ID
+sela mail attachment --account personal --id MESSAGE_ID --part 1 --out /private/path/invoice.pdf
 sela calendar list --account personal --limit 20
 sela calendar events --account personal --calendar primary \
   --start 2026-12-01T00:00:00+07:00 --end 2026-12-08T00:00:00+07:00
 ```
 
 Reads and plans return JSON. Remote results are marked as untrusted data. Pagination is explicit; Sela does not decide to tour the entire mailbox. The skill guides document input shapes, limits, notifications, and examples.
+
+`mail get` lists each attachment with a `partId`, filename, type and size. To save exactly one of them, 10 MiB at most, to a path that does not exist yet:
+
+```sh
+sela mail attachment --account personal --id MESSAGE_ID --part 1 --out /private/path/invoice.pdf
+```
+
+Select by `partId`, because Gmail issues a new `attachmentId` at every read. The path comes only from `--out`. Sela re-reads the message first and refuses a part that is missing or not an attachment, checks the byte count, and reports filename, type, bytes and SHA-256. The saved file is untrusted data that Sela never opens or runs. The existing Gmail read scope covers this; no new login. One live download has been observed on one account; the other paths have offline tests only.
 
 Normal `mail get` never changes READ status. For read-and-mark, `mail get --mark-read` returns content plus a prepared READ plan; the label changes only after approval/execution. For a selected batch:
 
@@ -194,7 +203,7 @@ For multiple messages, `mail preview --account ALIAS --action trash-batch --sour
 
 There is no atomic conditional Gmail Trash operation here: a concurrent change can race the precheck. Failures/unknowns consume the plan and require reconciliation, never automatic retry. Search/category results do not authorize an action or automatically expand targets. New single-message and bulk Trash paths have offline tests but no live integration proof. See `sela --skill gmail`.
 
-Not exposed yet: Gmail draft update/send-by-ID, attachment downloads, arbitrary mailbox labels/archive/permanent delete, recurring or all-day event writes, Calendar/ACL administration, threaded draft replies, or background scheduling.
+Not exposed yet: Gmail draft update/send-by-ID, whole-message or bulk attachment downloads, attachment selection by filename, arbitrary mailbox labels/archive/permanent delete, recurring or all-day event writes, Calendar/ACL administration, threaded draft replies, or background scheduling.
 
 ## Extend the capability, bring the instructions
 

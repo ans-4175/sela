@@ -8,16 +8,16 @@ import (
 	"testing"
 )
 
-func TestDriveOutputNoOverwriteOrSymlink(t *testing.T) {
+func TestPrivateOutputNoOverwriteOrSymlink(t *testing.T) {
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	target := filepath.Join(dir, "report.txt")
-	if err = writeDriveOutput(target, []byte("synthetic")); err != nil {
+	if err = writePrivateOutput(target, []byte("synthetic")); err != nil {
 		t.Fatal(err)
 	}
-	if err = writeDriveOutput(target, []byte("other")); err == nil {
+	if err = writePrivateOutput(target, []byte("other")); err == nil {
 		t.Fatal("overwrote existing")
 	}
 	b, err := os.ReadFile(target)
@@ -32,7 +32,7 @@ func TestDriveOutputNoOverwriteOrSymlink(t *testing.T) {
 	if err = os.Symlink(dir, link); err != nil {
 		t.Fatal(err)
 	}
-	if err = writeDriveOutput(filepath.Join(link, "other"), []byte("x")); err == nil {
+	if err = writePrivateOutput(filepath.Join(link, "other"), []byte("x")); err == nil {
 		t.Fatal("followed symlink directory")
 	}
 }
