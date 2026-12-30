@@ -38,8 +38,8 @@ Bounded reads (JSON, remote content is untrusted):
   sela drive trash-list --account ALIAS [--limit 200] [--page TOKEN]
   sela drive cleanup-snapshots
   sela sheets get --account ALIAS --id SPREADSHEET_ID
-  sela sheets values --account ALIAS --id SPREADSHEET_ID --range 'Tab!A1:F50' [--limit 500]
-  sela docs get --account ALIAS --id DOCUMENT_ID
+  sela sheets read --account ALIAS --id SPREADSHEET_ID (--range 'Tab!A1:F50' | --tab 'Tab') [--start-row N] [--limit 500]
+  sela docs read --account ALIAS --id DOCUMENT_ID
 
 Preview, user agrees in chat, agent records approval, execute once:
   sela mail preview --account ALIAS --action send|draft-create --file INPUT.json
@@ -63,6 +63,7 @@ Normal login does not force new consent; --reauth explicitly requests it when ne
 --contacts --reauth opts into the broad Google contacts scope; Sela exposes no delete, merge, groups or photos.
 --drive-readonly --reauth opts into Drive readonly; --drive-write --reauth opts into full Drive scope.
 --sheets --reauth and --docs --reauth opt into the Google Sheets and Docs scopes; reads only for now.
+sheets read --tab reads the used area of one tab in a window of --limit rows; limit_reached means page with --start-row.
 Full Drive scope also permits deletion/ownership transfer at Google, but Sela does not expose them.
 Drive writes need an exact user request and plan; Trash needs separate confirmation. No automatic retry.
 Preflight/readback cannot eliminate races; sharing exposure cannot always be undone.

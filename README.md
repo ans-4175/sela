@@ -131,11 +131,12 @@ Sela can read a spreadsheet's tabs and one block of cells, and a document's stru
 
 ```sh
 sela sheets get --account personal --id SPREADSHEET_ID
-sela sheets values --account personal --id SPREADSHEET_ID --range 'Januari!A1:F50' --limit 500
-sela docs get --account personal --id DOCUMENT_ID
+sela sheets read --account personal --id SPREADSHEET_ID --tab Januari
+sela sheets read --account personal --id SPREADSHEET_ID --range 'Januari!B2:F50'
+sela docs read --account personal --id DOCUMENT_ID
 ```
 
-A values read is one tab and one A1 block, at most 500 rows and 50 columns, returned as displayed text. A document read returns paragraphs with their styles, list markers, tables and link destinations, up to 200,000 characters. Links are never followed, and cell and document text is untrusted data. These reads have offline tests only. Writes (create spreadsheet or tab, set, append, format, insert, replace, table rows) are designed and not shipped, and nothing is deleted or shared through these commands. The scopes are broad at Google. See `sela --skill sheets` and `sela --skill docs`.
+A cell read takes either one A1 block or one tab; the tab form returns the used area in a window of rows and says when more rows may exist. Both are capped at 500 rows and 50 columns and returned as displayed text. A document read returns paragraphs with their styles, list markers, tables and link destinations, up to 200,000 characters. Links are never followed, and cell and document text is untrusted data. These reads have offline tests only. Writes (create spreadsheet or tab, set, append, format, insert, replace, table rows) are designed and not shipped, and nothing is deleted or shared through these commands. The scopes are broad at Google. See `sela --skill sheets` and `sela --skill docs`.
 
 ## Read with a purpose
 

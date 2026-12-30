@@ -61,9 +61,11 @@ def main():
         run("mail", "attachment", "--account", "missing", "--id", "m1", "--part", "1", error="requires explicit --out")
         run("mail", "attachment", "--account", "missing", "--id", "m1", "--part", "1", "--out", "relative.pdf", error="clean absolute")
         run("mail", "attachment", "--account", "missing", "--id", "m1", "--part", "../1", "--out", str(root / "b.pdf"), error="part ID")
-        run("sheets", "values", "--account", "missing", "--id", "sheet1", "--range", "A1:B2", error="A1 block")
+        run("sheets", "read", "--account", "missing", "--id", "sheet1", "--range", "A1:B2", error="A1 block")
+        run("sheets", "read", "--account", "missing", "--id", "sheet1", error="exactly one of --range or --tab")
+        run("sheets", "read", "--account", "missing", "--id", "sheet1", "--range", "Tab!A1:B2", "--tab", "Tab", error="exactly one of --range or --tab")
         run("sheets", "write", "--account", "missing", error="unsupported")
-        run("docs", "get", "--account", "missing", "--id", "../doc", error="document ID")
+        run("docs", "read", "--account", "missing", "--id", "../doc", error="document ID")
         run("drive", "get", "--account", "missing", "--id", "../bad", error="file ID")
         run("plan", "approve", "--account", "missing", "--id", "a" * 32, error="--user-approval")
         if os.name == "nt":

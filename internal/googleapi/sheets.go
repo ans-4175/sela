@@ -109,9 +109,93 @@ func (c *Clients) SheetsMetadata(ctx context.Context, id string) (SheetsInfo, er
 
 type SheetValues struct {
 	Range          string     `json:"range"`
+	UsedRange      string     `json:"used_range,omitempty"`
+	Tab            string     `json:"tab,omitempty"`
 	Rows           [][]string `json:"rows"`
 	RowsReturned   int        `json:"rows_returned"`
 	TruncatedCells int        `json:"truncated_cells"`
+	LimitReached   bool       `json:"limit_reached,omitempty"`
+	ColumnsCut     bool       `json:"columns_cut,omitempty"`
+}
+
+func ValidateSheetsTab(tab string) error {
+	if tab == "" || strings.TrimSpace(tab) != tab || len(tab) > 200 || strings.ContainsAny(tab, "\r\n\x00") {
+		return errors.New("tab title must be the exact title, at most 200 characters, without line breaks or surrounding spaces")
+	}
+	return nil
+}
+
+// SheetsTab reads the used area of one tab through a bounded window: limit rows from startRow and at most 50 columns.
+func (c *Clients) SheetsTab(ctx context.Context, id, tab string, startRow, limit int64) (SheetValues, error) {
+	out := SheetValues{Rows: [][]string{}, Tab: tab}
+	if err := ValidateSheetsTab(tab); err != nil {
+		return out, err
+	}
+	if startRow < 1 || startRow > 10000000 || limit < 1 || limit > SheetsMaxRows {
+		return out, errors.New("start row 1-10000000 and limit 1-500 required")
+	}
+	info, err := c.SheetsMetadata(ctx, id)
+	if err != nil {
+		return out, err
+	}
+	var found *SheetTab
+	for i := range info.Tabs {
+		if info.Tabs[i].Title == tab {
+			found = &info.Tabs[i]
+			break
+		}
+	}
+	if found == nil {
+		titles := []string{}
+		for _, t := range info.Tabs[:min(len(info.Tabs), 30)] {
+			titles = append(titles, t.Title)
+		}
+		return out, fmt.Errorf("tab %q not found; tabs are %s", tab, strings.Join(titles, ", "))
+	}
+	rows := limit
+	if found.Rows > 0 && startRow+limit-1 > found.Rows {
+		rows = found.Rows - startRow + 1
+	}
+	if rows <= 0 {
+		return out, nil
+	}
+	var cols int64 = SheetsMaxColumns
+	if found.Columns > 0 && found.Columns < cols {
+		cols = found.Columns
+	}
+	window := fmt.Sprintf("'%s'!A%d:%s%d", strings.ReplaceAll(tab, "'", "''"), startRow, columnLetters(cols), startRow+rows-1)
+	values, err := c.SheetsValues(ctx, id, window, limit)
+	if err != nil {
+		return out, err
+	}
+	values.Tab, values.ColumnsCut, values.LimitReached = tab, found.Columns > SheetsMaxColumns, rows == limit && int64(values.RowsReturned) == rows
+	last, width := -1, 0
+	for i, row := range values.Rows {
+		for _, cell := range row {
+			if cell != "" {
+				last = i
+				break
+			}
+		}
+	}
+	values.Rows = values.Rows[:last+1]
+	for _, row := range values.Rows {
+		for j := len(row) - 1; j >= 0; j-- {
+			if row[j] != "" {
+				if j+1 > width {
+					width = j + 1
+				}
+				break
+			}
+		}
+	}
+	for i, row := range values.Rows {
+		values.Rows[i] = row[:width]
+	}
+	if last >= 0 {
+		values.UsedRange = fmt.Sprintf("'%s'!A%d:%s%d", strings.ReplaceAll(tab, "'", "''"), startRow, columnLetters(int64(width)), startRow+int64(last))
+	}
+	return values, nil
 }
 
 func (c *Clients) SheetsValues(ctx context.Context, id, r string, limit int64) (SheetValues, error) {

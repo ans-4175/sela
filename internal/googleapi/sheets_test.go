@@ -113,3 +113,54 @@ func TestSheetsProviderErrorsStaySanitized(t *testing.T) {
 		t.Fatal("provider error not sanitized", err)
 	}
 }
+
+func TestSheetsTabReadsUsedAreaThroughWindow(t *testing.T) {
+	metadata := `{"spreadsheetId":"sheet1","properties":{"title":"Keuangan"},"sheets":[{"properties":{"sheetId":1,"title":"Januari","gridProperties":{"rowCount":1000,"columnCount":26}}},{"properties":{"sheetId":2,"title":"Lebar","gridProperties":{"rowCount":10,"columnCount":60}}},{"properties":{"sheetId":3,"title":"Kecil","gridProperties":{"rowCount":5,"columnCount":3}}}]}`
+	full := []string{}
+	for i := 0; i < 50; i++ {
+		full = append(full, `["x","y"]`)
+	}
+	for _, tc := range []struct {
+		tab, wantWindow, wantUsed string
+		startRow, limit           int64
+		body                      string
+		reached, cut, empty       bool
+	}{
+		{"Januari", "/v4/spreadsheets/sheet1/values/'Januari'!A1:Z50", "'Januari'!A1:B50", 1, 50, `{"values":[` + strings.Join(full, ",") + `]}`, true, false, false},
+		{"Januari", "/v4/spreadsheets/sheet1/values/'Januari'!A1:Z200", "'Januari'!A1:B2", 1, 200, `{"values":[["h1","h2"],["a"]]}`, false, false, false},
+		{"Januari", "/v4/spreadsheets/sheet1/values/'Januari'!A51:Z250", "'Januari'!A51:A51", 51, 200, `{"values":[["tail"],["","",""]]}`, false, false, false},
+		{"Lebar", "/v4/spreadsheets/sheet1/values/'Lebar'!A1:AX10", "'Lebar'!A1:A1", 1, 200, `{"values":[["only"]]}`, false, true, false},
+		{"Kecil", "", "", 6, 200, `{"values":[]}`, false, false, true},
+	} {
+		calls := 0
+		c, _ := NewWithHTTP(context.Background(), &http.Client{Transport: roundtrip(func(r *http.Request) (*http.Response, error) {
+			calls++
+			switch r.URL.Path {
+			case "/v4/spreadsheets/sheet1":
+				return reply(200, metadata), nil
+			case tc.wantWindow:
+				return reply(200, tc.body), nil
+			}
+			return reply(404, `{}`), nil
+		})})
+		out, err := c.SheetsTab(context.Background(), "sheet1", tc.tab, tc.startRow, tc.limit)
+		wantCalls := 2
+		if tc.empty {
+			wantCalls = 1
+		}
+		if err != nil || calls != wantCalls || out.Tab != tc.tab || out.UsedRange != tc.wantUsed || out.LimitReached != tc.reached || out.ColumnsCut != tc.cut || (len(out.Rows) == 0) != tc.empty {
+			t.Fatal("tab window contract", tc.tab, tc.startRow, out, err, calls)
+		}
+	}
+	calls := 0
+	c, _ := NewWithHTTP(context.Background(), &http.Client{Transport: roundtrip(func(*http.Request) (*http.Response, error) {
+		calls++
+		return reply(200, metadata), nil
+	})})
+	if _, err := c.SheetsTab(context.Background(), "sheet1", "Februari", 1, 200); err == nil || !strings.Contains(err.Error(), `tab "Februari" not found`) || !strings.Contains(err.Error(), "Januari, Lebar, Kecil") || calls != 1 {
+		t.Fatal("missing tab not refused with the tab list", err, calls)
+	}
+	if _, err := c.SheetsTab(context.Background(), "sheet1", "Januari", 0, 200); err == nil || calls != 1 {
+		t.Fatal("invalid start row reached the request", err)
+	}
+}

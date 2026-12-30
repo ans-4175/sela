@@ -62,7 +62,8 @@ func (a *App) Run(ctx context.Context, args []string) error {
 	alias, id, query, page, calendarID, start, end, file, action, profile, clientFile := "", "", "", "", "", "", "", "", "", "", ""
 	limit := int64(20)
 	reconsent, mailModify, markRead, freeBusy, contacts, driveReadonly, driveWrite, sheets, docs := false, false, false, false, false, false, false, false, false
-	idsValue, source, category, block := "", "", "", ""
+	idsValue, source, category, block, tab := "", "", "", "", ""
+	startRow := int64(1)
 	includeSpam := false
 	duplicatesHash := ""
 	folder, format, output, before := "", "", "", ""
@@ -118,10 +119,11 @@ func (a *App) Run(ctx context.Context, args []string) error {
 		allowed["before"] = &before
 	case "sheets get":
 		allowed["id"] = &id
-	case "sheets values":
+	case "sheets read":
 		allowed["id"] = &id
 		allowed["range"] = &block
-	case "docs get":
+		allowed["tab"] = &tab
+	case "docs read":
 		allowed["id"] = &id
 	case "contacts search":
 		allowed["query"] = &query
@@ -172,9 +174,10 @@ func (a *App) Run(ctx context.Context, args []string) error {
 	if args[0] == "mail" && args[1] == "search" {
 		booleans["include-spam"] = &includeSpam
 	}
-	if args[0] == "sheets" && args[1] == "values" {
+	if args[0] == "sheets" && args[1] == "read" {
 		limit = 200
 		numbers["limit"] = &limit
+		numbers["start-row"] = &startRow
 	}
 	if args[0] == "mail" && args[1] == "get" {
 		booleans["mark-read"] = &markRead
@@ -258,13 +261,28 @@ func (a *App) Run(ctx context.Context, args []string) error {
 		if limit < 1 || limit > 200 {
 			return errors.New("Drive limit 1-200 required")
 		}
-	case "sheets get", "sheets values", "docs get":
+	case "sheets get", "sheets read", "docs read":
 		if !googleapi.ValidDriveID(id) {
 			return errors.New("exact spreadsheet or document ID required")
 		}
-		if args[1] == "values" {
-			if _, _, _, err := googleapi.ValidateSheetsRange(block, limit); err != nil {
+		if args[0] == "sheets" && args[1] == "read" {
+			if (block == "") == (tab == "") {
+				return errors.New("sheets read needs exactly one of --range or --tab")
+			}
+			if limit < 1 || limit > googleapi.SheetsMaxRows {
+				return errors.New("limit 1-500 required")
+			}
+			if tab == "" {
+				if startRow != 1 {
+					return errors.New("--start-row is only valid with --tab")
+				}
+				if _, _, _, err := googleapi.ValidateSheetsRange(block, limit); err != nil {
+					return err
+				}
+			} else if err := googleapi.ValidateSheetsTab(tab); err != nil {
 				return err
+			} else if startRow < 1 || startRow > 10000000 {
+				return errors.New("start row 1-10000000 required")
 			}
 		}
 	case "contacts search":
@@ -327,7 +345,7 @@ func (a *App) Run(ctx context.Context, args []string) error {
 		}
 		return a.driveCommand(ctx, account, args[1], query, folder, id, page, before, format, output, limit)
 	case "sheets":
-		return a.sheetsCommand(ctx, account, args[1], id, block, limit)
+		return a.sheetsCommand(ctx, account, args[1], id, block, tab, startRow, limit)
 	case "docs":
 		return a.docsCommand(ctx, account, id)
 	case "contacts":

@@ -21,7 +21,7 @@ Console steps for the owner, in the Sela Cloud project: enable **Google Sheets A
 
 ## Delivery
 
-1. **Reads and consent.** The two flags, connection state, `sheets get`, `sheets values`, `docs get`, `--skill sheets`, `--skill docs`, help, overview, setup guide. Reviewed and merged on its own, with one live read per product as limited evidence.
+1. **Reads and consent.** The two flags, connection state, `sheets get`, `sheets read`, `docs read`, `--skill sheets`, `--skill docs`, help, overview, setup guide. Reviewed and merged on its own, with one live read per product as limited evidence.
 2. **Writes.** `sheets preview --action …` and `docs preview --action …` with the existing `plan show` / `plan approve` / `plan execute`. Reviewed separately, with one owner-approved live write per product.
 
 ## Google Sheets
@@ -29,7 +29,8 @@ Console steps for the owner, in the Sela Cloud project: enable **Google Sheets A
 ### Reads (phase 1)
 
 - `sela sheets get --account ALIAS --id SPREADSHEET_ID` returns the title and the tabs with `sheetId`, title, grid size, frozen rows and columns. No cell data.
-- `sela sheets values --account ALIAS --id SPREADSHEET_ID --range 'Tab!A1:F50'` returns one explicit block as rows of strings, formatted as Sheets shows them. Bounds: one tab, an explicit A1 block (no whole columns or rows), at most 500 rows and 50 columns per call, each cell cut at 2,000 characters with a flag. Formulas are not returned, only their results.
+- `sela sheets read --account ALIAS --id SPREADSHEET_ID --range 'Tab!A1:F50'` returns one explicit block as rows of strings, formatted as Sheets shows them. Bounds: one tab, an explicit A1 block (no whole columns or rows), at most 500 rows and 50 columns per call, each cell cut at 2,000 characters with a flag. Formulas are not returned, only their results.
+- `sela sheets read --account ALIAS --id SPREADSHEET_ID --tab Januari [--start-row N]` reads the used area of one named tab through a window of rows: it looks the tab up in the metadata, reads the first columns of rows `start-row` to `start-row + limit - 1`, drops trailing empty rows and columns, and reports `used_range`. `limit_reached` means the window was filled and more rows may exist; `columns_cut` means the tab is wider than 50 columns. Exactly one of `--range` or `--tab` is accepted.
 
 ### Writes (phase 2), input JSON outside the repo
 
@@ -47,7 +48,7 @@ Not included: deleting tabs, spreadsheets, rows or columns, inserting rows in th
 
 ### Read (phase 1)
 
-- `sela docs get --account ALIAS --id DOCUMENT_ID` returns the title, `revision_id`, the number of tabs (only the default tab is read) and `blocks` in document order: a paragraph block carries its named `style` (`NORMAL_TEXT`, `TITLE`, `SUBTITLE`, `HEADING_1` to `HEADING_6`), `list` (`bullet` or `numbered`), its exact `text` and the `links` destinations of its runs, never followed; a table block carries `rows` of cell strings. Images appear as `[image]`, footnotes as `[footnote]`. Bounds: at most 5,000 blocks and 200,000 characters, beyond which `truncated` is true and `omitted_blocks` counts the rest. Drive's text export stays available; this read keeps the structure and the revision ID that previews need.
+- `sela docs read --account ALIAS --id DOCUMENT_ID` returns the title, `revision_id`, the number of tabs (only the default tab is read) and `blocks` in document order: a paragraph block carries its named `style` (`NORMAL_TEXT`, `TITLE`, `SUBTITLE`, `HEADING_1` to `HEADING_6`), `list` (`bullet` or `numbered`), its exact `text` and the `links` destinations of its runs, never followed; a table block carries `rows` of cell strings. Images appear as `[image]`, footnotes as `[footnote]`. Bounds: at most 5,000 blocks and 200,000 characters, beyond which `truncated` is true and `omitted_blocks` counts the rest. Drive's text export stays available; this read keeps the structure and the revision ID that previews need.
 
 ### Writes (phase 2), input JSON outside the repo
 

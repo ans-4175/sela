@@ -5,7 +5,7 @@ Opt-in only: `--docs --reauth` at login requests Google's `documents` scope. Sel
 ## Read one document
 
 ```sh
-sela docs get --account personal --id DOCUMENT_ID
+sela docs read --account personal --id DOCUMENT_ID
 ```
 The document ID is the Drive file ID. The result carries the title, `revision_id`, the number of tabs (only the default tab is read) and `blocks` in document order:
 
