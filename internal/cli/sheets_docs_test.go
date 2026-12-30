@@ -80,7 +80,7 @@ func TestSheetsDocsRejectInvalidInputBeforeAccount(t *testing.T) {
 		{"sheets", "read", "--account", "missing", "--id", "sheet1", "--range", "Tab!A1:B2", "--tab", "Tab"},
 		{"sheets", "read", "--account", "missing", "--id", "sheet1", "--range", "Tab!A1:B2", "--start-row", "2"},
 		{"sheets", "read", "--account", "missing", "--id", "sheet1", "--tab", "Tab", "--start-row", "0"},
-		{"sheets", "read", "--account", "missing", "--id", "sheet1", "--tab", " Januari"},
+		{"sheets", "read", "--account", "missing", "--id", "sheet1", "--tab", "   "},
 		{"sheets", "write", "--account", "missing", "--id", "sheet1"},
 		{"docs", "get", "--account", "missing", "--id", "doc1"},
 		{"docs", "read", "--account", "missing", "--id"},

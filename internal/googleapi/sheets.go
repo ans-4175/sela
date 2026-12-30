@@ -119,8 +119,8 @@ type SheetValues struct {
 }
 
 func ValidateSheetsTab(tab string) error {
-	if tab == "" || strings.TrimSpace(tab) != tab || len(tab) > 200 || strings.ContainsAny(tab, "\r\n\x00") {
-		return errors.New("tab title must be the exact title, at most 200 characters, without line breaks or surrounding spaces")
+	if strings.TrimSpace(tab) == "" || len(tab) > 200 || strings.ContainsAny(tab, "\r\n\x00") {
+		return errors.New("tab title must be the exact title, at most 200 characters, without line breaks")
 	}
 	return nil
 }

@@ -8,6 +8,19 @@ import (
 	"unicode/utf8"
 )
 
+func TestValidateSheetsTabKeepsExactTitle(t *testing.T) {
+	for _, tab := range []string{"Scoring ", " Januari", "It's 2027"} {
+		if err := ValidateSheetsTab(tab); err != nil {
+			t.Fatal("exact tab title refused", tab, err)
+		}
+	}
+	for _, tab := range []string{"", "   ", "a\nb", strings.Repeat("x", 201)} {
+		if err := ValidateSheetsTab(tab); err == nil {
+			t.Fatal("invalid tab title accepted", tab)
+		}
+	}
+}
+
 func TestValidateSheetsRange(t *testing.T) {
 	for _, tc := range []struct {
 		rangeIn, want     string
