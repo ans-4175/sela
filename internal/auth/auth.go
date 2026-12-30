@@ -24,6 +24,8 @@ const CalendarFreeBusyScope = "https://www.googleapis.com/auth/calendar.events.f
 const ContactsScope = "https://www.googleapis.com/auth/contacts"
 const DriveReadonlyScope = "https://www.googleapis.com/auth/drive.readonly"
 const DriveWriteScope = "https://www.googleapis.com/auth/drive"
+const SheetsScope = "https://www.googleapis.com/auth/spreadsheets"
+const DocsScope = "https://www.googleapis.com/auth/documents"
 
 // ConnectionScopes preserves legacy profiles; free/busy is an independent explicit opt-in.
 func ConnectionScopes(calendarWrite, mailModify, freeBusy bool) []string {
@@ -55,6 +57,18 @@ func ConnectionScopesWithDriveWrite(calendarWrite, mailModify, freeBusy, contact
 		return append(ConnectionScopesWithDrive(calendarWrite, mailModify, freeBusy, contacts, false), DriveWriteScope)
 	}
 	return ConnectionScopesWithDrive(calendarWrite, mailModify, freeBusy, contacts, driveReadonly)
+}
+
+// ConnectionScopesWithSheetsDocs keeps Sheets and Docs as independent explicit opt-ins.
+func ConnectionScopesWithSheetsDocs(calendarWrite, mailModify, freeBusy, contacts, driveReadonly, driveWrite, sheets, docs bool) []string {
+	scopes := ConnectionScopesWithDriveWrite(calendarWrite, mailModify, freeBusy, contacts, driveReadonly, driveWrite)
+	if sheets {
+		scopes = append(scopes, SheetsScope)
+	}
+	if docs {
+		scopes = append(scopes, DocsScope)
+	}
+	return scopes
 }
 
 func Scopes() []string { return ProfileScopes(false, false) }

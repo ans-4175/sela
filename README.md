@@ -125,6 +125,18 @@ Sela can search and read saved contacts and prepare create/update plans; search 
 
 Enable Google People API and declare `https://www.googleapis.com/auth/contacts`, then explicitly reauthenticate with `--contacts --reauth`, preserving other desired opt-ins. For fields, replacement-list semantics, duplicate review and unknown-outcome handling, run `sela --skill contacts`. See [setup](docs/setup-google.md).
 
+## Google Sheets and Google Docs (opt-in)
+
+Sela can read a spreadsheet's tabs and one block of cells, and a document's structure, after `--sheets --reauth` and/or `--docs --reauth`. Enable the Google Sheets API and the Google Docs API in the Cloud project and declare the two scopes; see [setup](docs/setup-google.md).
+
+```sh
+sela sheets get --account personal --id SPREADSHEET_ID
+sela sheets values --account personal --id SPREADSHEET_ID --range 'Januari!A1:F50' --limit 500
+sela docs get --account personal --id DOCUMENT_ID
+```
+
+A values read is one tab and one A1 block, at most 500 rows and 50 columns, returned as displayed text. A document read returns paragraphs with their styles, list markers, tables and link destinations, up to 200,000 characters. Links are never followed, and cell and document text is untrusted data. These reads have offline tests only. Writes (create spreadsheet or tab, set, append, format, insert, replace, table rows) are designed and not shipped, and nothing is deleted or shared through these commands. The scopes are broad at Google. See `sela --skill sheets` and `sela --skill docs`.
+
 ## Read with a purpose
 
 ```sh
@@ -203,7 +215,7 @@ For multiple messages, `mail preview --account ALIAS --action trash-batch --sour
 
 There is no atomic conditional Gmail Trash operation here: a concurrent change can race the precheck. Failures/unknowns consume the plan and require reconciliation, never automatic retry. Search/category results do not authorize an action or automatically expand targets. New single-message and bulk Trash paths have offline tests but no live integration proof. See `sela --skill gmail`.
 
-Not exposed yet: Gmail draft update/send-by-ID, whole-message or bulk attachment downloads, attachment selection by filename, arbitrary mailbox labels/archive/permanent delete, recurring or all-day event writes, Calendar/ACL administration, threaded draft replies, or background scheduling.
+Not exposed yet: Gmail draft update/send-by-ID, whole-message or bulk attachment downloads, attachment selection by filename, any Google Sheets or Google Docs write, arbitrary mailbox labels/archive/permanent delete, recurring or all-day event writes, Calendar/ACL administration, threaded draft replies, or background scheduling.
 
 ## Extend the capability, bring the instructions
 

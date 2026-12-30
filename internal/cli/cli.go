@@ -57,12 +57,12 @@ func (a *App) Run(ctx context.Context, args []string) error {
 		if len(args) != 2 {
 			return errors.New("auth scopes takes no arguments")
 		}
-		return encode(a.Out, map[string]any{"default": auth.Scopes(), "calendar_write_opt_in": auth.ProfileScopes(true, false), "mail_modify_opt_in": auth.MailModifyScope, "calendar_freebusy_opt_in": auth.CalendarFreeBusyScope, "contacts_opt_in": auth.ContactsScope, "drive_readonly_opt_in": auth.DriveReadonlyScope, "drive_write_opt_in": auth.DriveWriteScope, "granted": false})
+		return encode(a.Out, map[string]any{"default": auth.Scopes(), "calendar_write_opt_in": auth.ProfileScopes(true, false), "mail_modify_opt_in": auth.MailModifyScope, "calendar_freebusy_opt_in": auth.CalendarFreeBusyScope, "contacts_opt_in": auth.ContactsScope, "drive_readonly_opt_in": auth.DriveReadonlyScope, "drive_write_opt_in": auth.DriveWriteScope, "sheets_opt_in": auth.SheetsScope, "docs_opt_in": auth.DocsScope, "granted": false})
 	}
 	alias, id, query, page, calendarID, start, end, file, action, profile, clientFile := "", "", "", "", "", "", "", "", "", "", ""
 	limit := int64(20)
-	reconsent, mailModify, markRead, freeBusy, contacts, driveReadonly, driveWrite := false, false, false, false, false, false, false
-	idsValue, source, category := "", "", ""
+	reconsent, mailModify, markRead, freeBusy, contacts, driveReadonly, driveWrite, sheets, docs := false, false, false, false, false, false, false, false, false
+	idsValue, source, category, block := "", "", "", ""
 	includeSpam := false
 	duplicatesHash := ""
 	folder, format, output, before := "", "", "", ""
@@ -116,6 +116,13 @@ func (a *App) Run(ctx context.Context, args []string) error {
 	case "drive audit":
 		allowed["page"] = &page
 		allowed["before"] = &before
+	case "sheets get":
+		allowed["id"] = &id
+	case "sheets values":
+		allowed["id"] = &id
+		allowed["range"] = &block
+	case "docs get":
+		allowed["id"] = &id
 	case "contacts search":
 		allowed["query"] = &query
 	case "contacts get":
@@ -159,9 +166,15 @@ func (a *App) Run(ctx context.Context, args []string) error {
 		booleans["contacts"] = &contacts
 		booleans["drive-readonly"] = &driveReadonly
 		booleans["drive-write"] = &driveWrite
+		booleans["sheets"] = &sheets
+		booleans["docs"] = &docs
 	}
 	if args[0] == "mail" && args[1] == "search" {
 		booleans["include-spam"] = &includeSpam
+	}
+	if args[0] == "sheets" && args[1] == "values" {
+		limit = 200
+		numbers["limit"] = &limit
 	}
 	if args[0] == "mail" && args[1] == "get" {
 		booleans["mark-read"] = &markRead
@@ -245,6 +258,15 @@ func (a *App) Run(ctx context.Context, args []string) error {
 		if limit < 1 || limit > 200 {
 			return errors.New("Drive limit 1-200 required")
 		}
+	case "sheets get", "sheets values", "docs get":
+		if !googleapi.ValidDriveID(id) {
+			return errors.New("exact spreadsheet or document ID required")
+		}
+		if args[1] == "values" {
+			if _, _, _, err := googleapi.ValidateSheetsRange(block, limit); err != nil {
+				return err
+			}
+		}
 	case "contacts search":
 		if err := googleapi.ValidateContactSearch(query, limit); err != nil {
 			return err
@@ -296,7 +318,7 @@ func (a *App) Run(ctx context.Context, args []string) error {
 	}
 	switch args[0] {
 	case "auth":
-		return a.authCommand(ctx, args[1], account, clientFile, profile, reconsent, mailModify, freeBusy, contacts, driveReadonly, driveWrite)
+		return a.authCommand(ctx, args[1], account, clientFile, profile, reconsent, mailModify, freeBusy, contacts, driveReadonly, driveWrite, sheets, docs)
 	case "plan":
 		return a.planCommand(ctx, args[1], account, id, approval)
 	case "drive":
@@ -304,6 +326,10 @@ func (a *App) Run(ctx context.Context, args []string) error {
 			return a.drivePreview(ctx, account, action, file)
 		}
 		return a.driveCommand(ctx, account, args[1], query, folder, id, page, before, format, output, limit)
+	case "sheets":
+		return a.sheetsCommand(ctx, account, args[1], id, block, limit)
+	case "docs":
+		return a.docsCommand(ctx, account, id)
 	case "contacts":
 		return a.contactsCommand(ctx, account, args[1], query, id, action, file, limit, duplicatesHash)
 	case "mail":

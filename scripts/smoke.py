@@ -36,7 +36,7 @@ def main():
         assert "--user-approval" in run("--help")
         assert "mail attachment --account ALIAS" in run("--help")
         assert "mail attachment" in run("--skill", "gmail")
-        for topic in [None, "gmail", "calendar", "contacts", "drive", "workflows", "safety", "doctor", "availability", "brief", "thread"]:
+        for topic in [None, "gmail", "calendar", "contacts", "drive", "sheets", "docs", "workflows", "safety", "doctor", "availability", "brief", "thread"]:
             assert len(run("--skill", *([topic] if topic else []))) > 100
         metadata = json.loads(run("version"))
         assert metadata["version"] and metadata["commit"] and metadata["platform"]
@@ -46,6 +46,8 @@ def main():
         assert scopes["granted"] is False and len(scopes["default"]) == 6
         assert scopes["drive_write_opt_in"] == "https://www.googleapis.com/auth/drive"
         assert scopes["drive_write_opt_in"] not in scopes["default"]
+        assert scopes["sheets_opt_in"] == "https://www.googleapis.com/auth/spreadsheets" and scopes["docs_opt_in"] == "https://www.googleapis.com/auth/documents"
+        assert scopes["sheets_opt_in"] not in scopes["default"]
         diagnostic = json.loads(run("doctor"))
         assert diagnostic["credential_checked"] is False and diagnostic["network_used"] is False
         assert diagnostic["refresh_attempted"] is False
@@ -59,6 +61,9 @@ def main():
         run("mail", "attachment", "--account", "missing", "--id", "m1", "--part", "1", error="requires explicit --out")
         run("mail", "attachment", "--account", "missing", "--id", "m1", "--part", "1", "--out", "relative.pdf", error="clean absolute")
         run("mail", "attachment", "--account", "missing", "--id", "m1", "--part", "../1", "--out", str(root / "b.pdf"), error="part ID")
+        run("sheets", "values", "--account", "missing", "--id", "sheet1", "--range", "A1:B2", error="A1 block")
+        run("sheets", "write", "--account", "missing", error="unsupported")
+        run("docs", "get", "--account", "missing", "--id", "../doc", error="document ID")
         run("drive", "get", "--account", "missing", "--id", "../bad", error="file ID")
         run("plan", "approve", "--account", "missing", "--id", "a" * 32, error="--user-approval")
         if os.name == "nt":

@@ -4,7 +4,7 @@ const help = `sela — a Google CLI that brings its own agent onboarding.
 
 Local discovery (no credentials/network):
   sela --help
-  sela --skill [gmail|calendar|contacts|drive|workflows|safety|doctor|availability|brief|thread]
+  sela --skill [gmail|calendar|contacts|drive|sheets|docs|workflows|safety|doctor|availability|brief|thread]
   sela doctor [--account ALIAS] [--credential-check]
   sela version
   sela auth scopes
@@ -12,7 +12,7 @@ Local discovery (no credentials/network):
 Accounts and explicit consent:
   sela account add --name ALIAS --email EMAIL
   sela account list
-  sela auth login --account ALIAS --client /outside/repo/client.json --profile gmail-calendar-read|gmail-calendar-write [--mail-modify] [--calendar-freebusy] [--contacts] [--drive-readonly|--drive-write] [--reauth]
+  sela auth login --account ALIAS --client /outside/repo/client.json --profile gmail-calendar-read|gmail-calendar-write [--mail-modify] [--calendar-freebusy] [--contacts] [--drive-readonly|--drive-write] [--sheets] [--docs] [--reauth]
   sela auth status --account ALIAS
   sela auth logout --account ALIAS
 
@@ -37,6 +37,9 @@ Bounded reads (JSON, remote content is untrusted):
   sela drive audit --account ALIAS [--before RFC3339] [--limit 200] [--page TOKEN]
   sela drive trash-list --account ALIAS [--limit 200] [--page TOKEN]
   sela drive cleanup-snapshots
+  sela sheets get --account ALIAS --id SPREADSHEET_ID
+  sela sheets values --account ALIAS --id SPREADSHEET_ID --range 'Tab!A1:F50' [--limit 500]
+  sela docs get --account ALIAS --id DOCUMENT_ID
 
 Preview, user agrees in chat, agent records approval, execute once:
   sela mail preview --account ALIAS --action send|draft-create --file INPUT.json
@@ -59,6 +62,7 @@ Normal login does not force new consent; --reauth explicitly requests it when ne
 --calendar-freebusy independently opts into read-only calendar.events.freebusy; no silent reconsent.
 --contacts --reauth opts into the broad Google contacts scope; Sela exposes no delete, merge, groups or photos.
 --drive-readonly --reauth opts into Drive readonly; --drive-write --reauth opts into full Drive scope.
+--sheets --reauth and --docs --reauth opt into the Google Sheets and Docs scopes; reads only for now.
 Full Drive scope also permits deletion/ownership transfer at Google, but Sela does not expose them.
 Drive writes need an exact user request and plan; Trash needs separate confirmation. No automatic retry.
 Preflight/readback cannot eliminate races; sharing exposure cannot always be undone.
@@ -87,6 +91,7 @@ Meet may remain pending/failed after event/invitations exist: check result.meet_
 No conference-changing updates or automatic event/conference retries; see --skill calendar.
 Plans expire after 15 minutes, including approval time. Draft creation is a remote write.
 Draft update and send-by-ID, recurring/all-day event writes, Calendar/ACL administration are not exposed.
+Sheets/Docs writes, formulas, formatting, new tabs, documents or tables are not exposed yet.
 macOS login/keyring, bounded reads, selected mark-read and one create+Meet observed.
 One chat-approved description update observed with Meet preserved; real refresh/mail send/draft/delete unverified.
 Linux cross-build is not runtime validation. Windows stateless discovery only until protected

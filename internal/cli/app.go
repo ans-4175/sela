@@ -28,6 +28,8 @@ type Connection struct {
 	Contacts         bool            `json:"contacts,omitempty"`
 	DriveReadonly    bool            `json:"drive_readonly,omitempty"`
 	DriveWrite       bool            `json:"drive_write,omitempty"`
+	Sheets           bool            `json:"sheets,omitempty"`
+	Docs             bool            `json:"docs,omitempty"`
 }
 type App struct {
 	Out          io.Writer
@@ -107,7 +109,7 @@ func (a *App) connection(account accounts.Account) (Connection, *oauth2.Config, 
 	if c.DriveWrite && !c.DriveReadonly {
 		return c, nil, errors.New("invalid Drive connection state; explicit re-authentication required")
 	}
-	cfg.Scopes = auth.ConnectionScopesWithDriveWrite(c.CalendarWrite, c.MailModify, c.CalendarFreeBusy, c.Contacts, c.DriveReadonly, c.DriveWrite)
+	cfg.Scopes = auth.ConnectionScopesWithSheetsDocs(c.CalendarWrite, c.MailModify, c.CalendarFreeBusy, c.Contacts, c.DriveReadonly, c.DriveWrite, c.Sheets, c.Docs)
 	return c, cfg, nil
 }
 func (a *App) client(ctx context.Context, account accounts.Account) (*googleapi.Clients, Connection, error) {
@@ -125,7 +127,7 @@ func (a *App) client(ctx context.Context, account accounts.Account) (*googleapi.
 		if err != nil {
 			return err
 		}
-		if string(current.Client) != string(conn.Client) || current.CalendarWrite != conn.CalendarWrite || current.MailModify != conn.MailModify || current.CalendarFreeBusy != conn.CalendarFreeBusy || current.Contacts != conn.Contacts || current.DriveReadonly != conn.DriveReadonly || current.DriveWrite != conn.DriveWrite {
+		if string(current.Client) != string(conn.Client) || current.CalendarWrite != conn.CalendarWrite || current.MailModify != conn.MailModify || current.CalendarFreeBusy != conn.CalendarFreeBusy || current.Contacts != conn.Contacts || current.DriveReadonly != conn.DriveReadonly || current.DriveWrite != conn.DriveWrite || current.Sheets != conn.Sheets || current.Docs != conn.Docs {
 			return errors.New("OAuth configuration changed; restart command")
 		}
 		return nil

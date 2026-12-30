@@ -12,12 +12,14 @@ import (
 	"github.com/ans-4175/sela/internal/plans"
 	"golang.org/x/oauth2"
 	"google.golang.org/api/calendar/v3"
+	docs "google.golang.org/api/docs/v1"
 	"google.golang.org/api/drive/v3"
 	"google.golang.org/api/gmail/v1"
 	googleerrors "google.golang.org/api/googleapi"
 	identity "google.golang.org/api/oauth2/v2"
 	"google.golang.org/api/option"
 	people "google.golang.org/api/people/v1"
+	"google.golang.org/api/sheets/v4"
 	"net/http"
 	"strings"
 	"time"
@@ -34,6 +36,8 @@ type Clients struct {
 	people         *people.Service
 	readPeople     *people.Service
 	readDrive      *drive.Service
+	sheets         *sheets.Service
+	docs           *docs.Service
 	contentDrive   *drive.Service
 	readDriveHTTP  *http.Client
 	writeDriveHTTP *http.Client
@@ -104,6 +108,14 @@ func NewWithHTTP(ctx context.Context, c *http.Client) (*Clients, error) {
 	if err != nil {
 		return nil, errors.New("cannot initialize bounded Calendar reads")
 	}
+	readSheets, err := sheets.NewService(ctx, option.WithHTTPClient(&limited))
+	if err != nil {
+		return nil, errors.New("cannot initialize bounded Sheets reads")
+	}
+	readDocs, err := docs.NewService(ctx, option.WithHTTPClient(&limited))
+	if err != nil {
+		return nil, errors.New("cannot initialize bounded Docs reads")
+	}
 	contacts, err := people.NewService(ctx, option.WithHTTPClient(c))
 	if err != nil {
 		return nil, errors.New("cannot initialize People SDK")
@@ -136,7 +148,7 @@ func NewWithHTTP(ctx context.Context, c *http.Client) (*Clients, error) {
 	if err != nil {
 		return nil, errors.New("cannot initialize one-shot Gmail client")
 	}
-	return &Clients{mail: g, writeMail: writeMail, attachmentMail: attachmentMail, calendar: cal, identity: id, readMail: reads, readCalendar: readCal, people: contacts, readPeople: readContacts, readDrive: readDrive, contentDrive: contentDrive, readDriveHTTP: &driveMetadataClient, writeDriveHTTP: &driveMetadataClient}, nil
+	return &Clients{mail: g, writeMail: writeMail, attachmentMail: attachmentMail, calendar: cal, identity: id, readMail: reads, readCalendar: readCal, people: contacts, readPeople: readContacts, readDrive: readDrive, sheets: readSheets, docs: readDocs, contentDrive: contentDrive, readDriveHTTP: &driveMetadataClient, writeDriveHTTP: &driveMetadataClient}, nil
 }
 func safe(err error) error {
 	if err == nil {

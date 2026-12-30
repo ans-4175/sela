@@ -17,6 +17,8 @@ import (
 
 const maxContextResponse = 2 << 20
 
+var errResponseTooLarge = errors.New("bounded read response unavailable or exceeds 2MiB; read a smaller explicit selection")
+
 type boundedReadTransport struct{ base http.RoundTripper }
 
 func (t boundedReadTransport) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -27,7 +29,7 @@ func (t boundedReadTransport) RoundTrip(r *http.Request) (*http.Response, error)
 	data, err := io.ReadAll(io.LimitReader(response.Body, maxContextResponse+1))
 	response.Body.Close()
 	if err != nil || len(data) > maxContextResponse {
-		return nil, errors.New("bounded read response unavailable or exceeds 2MiB; read a smaller explicit selection")
+		return nil, errResponseTooLarge
 	}
 	response.Body = io.NopCloser(bytes.NewReader(data))
 	return response, nil
