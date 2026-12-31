@@ -265,15 +265,15 @@ func (a *App) Run(ctx context.Context, args []string) error {
 			return errors.New("Drive limit 1-200 required")
 		}
 	case "sheets preview":
-		if action != "create" && action != "add-tab" && action != "set" && action != "append" && action != "format" {
-			return errors.New("sheets preview --action create|add-tab|set|append|format required; no raw API, formulas or deletes")
+		if action != "create" && action != "add-tab" && action != "set" && action != "append" && action != "format" && action != "validate" && action != "conditional-format" {
+			return errors.New("sheets preview --action create|add-tab|set|append|format|validate|conditional-format required; no raw API or deletes")
 		}
 		if file == "" {
 			return errors.New("explicit --file input required")
 		}
 	case "docs preview":
-		if action != "insert" && action != "replace-all" && action != "format" && action != "add-table-rows" {
-			return errors.New("docs preview --action insert|replace-all|format|add-table-rows required; no raw API, deletes or regex")
+		if action != "insert" && action != "replace-all" && action != "format" && action != "add-table-rows" && action != "layout" && action != "create" {
+			return errors.New("docs preview --action insert|replace-all|format|add-table-rows|layout|create required; no raw API, deletes or regex")
 		}
 		if file == "" {
 			return errors.New("explicit --file input required")

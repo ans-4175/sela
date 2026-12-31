@@ -184,8 +184,8 @@ func (c *Clients) DocsPreviewInsert(ctx context.Context, in *actions.DocsInsertI
 }
 
 type insertedSpan struct {
-	start, end int64
-	para       actions.DocsParagraph
+	start, textStart, end int64
+	para                  actions.DocsParagraph
 }
 
 func docsTextStyle(style *actions.DocsTextStyle) (*docs.TextStyle, string) {
@@ -205,6 +205,9 @@ func docsTextStyle(style *actions.DocsTextStyle) (*docs.TextStyle, string) {
 	}
 	if style.BackgroundColor != "" {
 		out.BackgroundColor, fields = &docs.OptionalColor{Color: docsColor(style.BackgroundColor)}, append(fields, "backgroundColor.color.rgbColor")
+	}
+	if style.SmallCaps != nil {
+		out.SmallCaps, fields = *style.SmallCaps, append(fields, "smallCaps")
 	}
 	if style.FontFamily != "" {
 		out.WeightedFontFamily, fields = &docs.WeightedFontFamily{FontFamily: style.FontFamily}, append(fields, "weightedFontFamily.fontFamily")
@@ -258,7 +261,7 @@ func insertRequests(doc *docs.Document, anchor bodyParagraph, in *actions.DocsIn
 		start := anchor.element.EndIndex + offset
 		end := start + u16(para.Text) + 1
 		offset += u16(para.Text) + 1
-		spans = append(spans, insertedSpan{start: start, end: end, para: para})
+		spans = append(spans, insertedSpan{start: start, textStart: start, end: end, para: para})
 		r := &docs.Range{StartIndex: start, EndIndex: end}
 		switch para.Style {
 		case "BULLET", "NUMBERED":
@@ -275,7 +278,12 @@ func insertRequests(doc *docs.Document, anchor bodyParagraph, in *actions.DocsIn
 		}
 		if para.Format != nil {
 			style, fields := docsTextStyle(para.Format)
-			requests = append(requests, &docs.Request{UpdateTextStyle: &docs.UpdateTextStyleRequest{Range: &docs.Range{StartIndex: start, EndIndex: end - 1}, TextStyle: style, Fields: fields}})
+			requests = append(requests, &docs.Request{UpdateTextStyle: &docs.UpdateTextStyleRequest{Range: &docs.Range{StartIndex: start, EndIndex: start + u16(para.Text)}, TextStyle: style, Fields: fields}})
+		}
+
+		if para.Paragraph != nil {
+			style, fields := docsParagraphStyleRequest(para.Paragraph)
+			requests = append(requests, &docs.Request{UpdateParagraphStyle: &docs.UpdateParagraphStyleRequest{Range: r, ParagraphStyle: style, Fields: fields}})
 		}
 	}
 	return requests, spans
@@ -292,6 +300,9 @@ func paragraphAt(doc *docs.Document, start int64) (bodyParagraph, bool) {
 
 func textStyleHolds(run *docs.TextStyle, want *actions.DocsTextStyle) bool {
 	if run == nil {
+		return false
+	}
+	if want.SmallCaps != nil && run.SmallCaps != *want.SmallCaps {
 		return false
 	}
 	for flag, value := range map[*bool]*bool{want.Bold: &run.Bold, want.Italic: &run.Italic, want.Underline: &run.Underline, want.Strikethrough: &run.Strikethrough} {
@@ -346,6 +357,10 @@ func (c *Clients) DocsPerform(ctx context.Context, p plans.Plan) (json.RawMessag
 		return c.docsFormat(ctx, plan)
 	case "docs.add-table-rows":
 		return c.docsAddTableRows(ctx, plan)
+	case "docs.layout":
+		return c.docsLayout(ctx, plan)
+	case "docs.create":
+		return c.docsCreate(ctx, plan.Create)
 	}
 	return nil, errors.New("unsupported Docs action")
 }
@@ -382,10 +397,10 @@ func (c *Clients) docsInsert(ctx context.Context, plan actions.DocsPlan) (json.R
 	}
 	for _, span := range spans {
 		p, ok := paragraphAt(after, span.start)
-		if !ok || p.text != span.para.Text || !paragraphHolds(after, p.element.Paragraph, span.para) {
+		if !ok || p.text != span.para.Text || !paragraphHolds(after, p.element.Paragraph, span.para) || !paragraphHoldsStyle(p.element.Paragraph, span.para.Paragraph) {
 			return nil, unverified("an inserted paragraph does not read back with its text and style")
 		}
-		if span.para.Format != nil && !rangeHoldsStyle(p.element.Paragraph, span.start, span.end-1, span.para.Format) {
+		if span.para.Format != nil && !rangeHoldsStyle(p.element.Paragraph, span.textStart, span.textStart+u16(span.para.Text), span.para.Format) {
 			return nil, unverified("an inserted paragraph does not read back with its text style")
 		}
 	}
@@ -468,17 +483,21 @@ func replaceableTextsBefore(doc *docs.Document) []string {
 }
 
 type docsTargetBefore struct {
-	StartIndex  int64   `json:"start_index"`
-	Text        string  `json:"text"`
-	Offset      int64   `json:"substring_offset"`
-	Length      int64   `json:"substring_length"`
-	Style       string  `json:"style"`
-	List        string  `json:"list"`
-	Alignment   string  `json:"alignment"`
-	LineSpacing float64 `json:"line_spacing"`
-	SpaceAbove  float64 `json:"space_above"`
-	SpaceBelow  float64 `json:"space_below"`
-	Runs        string  `json:"runs"`
+	StartIndex      int64   `json:"start_index"`
+	Text            string  `json:"text"`
+	Offset          int64   `json:"substring_offset"`
+	Length          int64   `json:"substring_length"`
+	Style           string  `json:"style"`
+	List            string  `json:"list"`
+	Alignment       string  `json:"alignment"`
+	LineSpacing     float64 `json:"line_spacing"`
+	SpaceAbove      float64 `json:"space_above"`
+	SpaceBelow      float64 `json:"space_below"`
+	IndentStart     float64 `json:"indent_start"`
+	IndentFirstLine float64 `json:"indent_first_line"`
+	BorderBottom    string  `json:"border_bottom"`
+	PageBreakBefore bool    `json:"page_break_before"`
+	Runs            string  `json:"runs"`
 }
 
 type docsFormatBefore struct {
@@ -491,7 +510,7 @@ func runSignature(p *docs.Paragraph, from, to int64) string {
 	for _, el := range p.Elements {
 		if el.TextRun != nil && el.EndIndex > from && el.StartIndex < to {
 			s := el.TextRun.TextStyle
-			sig := "b0,i0,u0,s0,fs0,tc-,bc-,ff-"
+			sig := "b0,i0,u0,s0,sc0,fs0,tc-,bc-,ff-"
 			if s != nil {
 				text, background, family := "-", "-", "-"
 				if s.ForegroundColor != nil && s.ForegroundColor.Color != nil && s.ForegroundColor.Color.RgbColor != nil {
@@ -507,7 +526,7 @@ func runSignature(p *docs.Paragraph, from, to int64) string {
 				if s.FontSize != nil {
 					size = int64(s.FontSize.Magnitude)
 				}
-				sig = fmt.Sprintf("b%d,i%d,u%d,s%d,fs%d,tc%s,bc%s,ff%s", boolBit(s.Bold), boolBit(s.Italic), boolBit(s.Underline), boolBit(s.Strikethrough), size, text, background, family)
+				sig = fmt.Sprintf("b%d,i%d,u%d,s%d,sc%d,fs%d,tc%s,bc%s,ff%s", boolBit(s.Bold), boolBit(s.Italic), boolBit(s.Underline), boolBit(s.Strikethrough), boolBit(s.SmallCaps), size, text, background, family)
 			}
 			parts = append(parts, sig)
 		}
@@ -563,6 +582,16 @@ func resolveFormatTargets(doc *docs.Document, in *actions.DocsFormatInput) ([]do
 			if ps.SpaceBelow != nil {
 				t.SpaceBelow = ps.SpaceBelow.Magnitude
 			}
+			if ps.IndentStart != nil {
+				t.IndentStart = ps.IndentStart.Magnitude
+			}
+			if ps.IndentFirstLine != nil {
+				t.IndentFirstLine = ps.IndentFirstLine.Magnitude
+			}
+			if ps.BorderBottom != nil && ps.BorderBottom.Color != nil && ps.BorderBottom.Color.Color != nil {
+				t.BorderBottom = rgbHex(ps.BorderBottom.Color.Color.RgbColor)
+			}
+			t.PageBreakBefore = ps.PageBreakBefore
 		}
 		from, to := p.StartIndex, p.EndIndex-1
 		if target.Substring != "" {
@@ -626,21 +655,8 @@ func (c *Clients) docsFormat(ctx context.Context, plan actions.DocsPlan) (json.R
 					requests = append(requests, &docs.Request{UpdateParagraphStyle: &docs.UpdateParagraphStyleRequest{Range: r, ParagraphStyle: &docs.ParagraphStyle{NamedStyleType: ps.NamedStyle}, Fields: "namedStyleType"}})
 				}
 			}
-			style, fields := &docs.ParagraphStyle{}, []string{}
-			if ps.Alignment != "" {
-				style.Alignment, fields = ps.Alignment, append(fields, "alignment")
-			}
-			if ps.LineSpacing != 0 {
-				style.LineSpacing, fields = float64(ps.LineSpacing)/100, append(fields, "lineSpacing")
-			}
-			if ps.SpaceAbove != 0 {
-				style.SpaceAbove, fields = &docs.Dimension{Magnitude: ps.SpaceAbove, Unit: "PT"}, append(fields, "spaceAbove")
-			}
-			if ps.SpaceBelow != 0 {
-				style.SpaceBelow, fields = &docs.Dimension{Magnitude: ps.SpaceBelow, Unit: "PT"}, append(fields, "spaceBelow")
-			}
-			if len(fields) > 0 {
-				requests = append(requests, &docs.Request{UpdateParagraphStyle: &docs.UpdateParagraphStyleRequest{Range: r, ParagraphStyle: style, Fields: strings.Join(fields, ",")}})
+			if style, fields := docsParagraphStyleRequest(ps); fields != "" {
+				requests = append(requests, &docs.Request{UpdateParagraphStyle: &docs.UpdateParagraphStyleRequest{Range: r, ParagraphStyle: style, Fields: fields}})
 			}
 		}
 		if target.Text != nil {
@@ -677,12 +693,8 @@ func (c *Clients) docsFormat(ctx context.Context, plan actions.DocsPlan) (json.R
 					return nil, unverified("a paragraph does not read back with its planned style")
 				}
 			}
-			current := p.element.Paragraph.ParagraphStyle
-			if ps.Alignment != "" && (current == nil || current.Alignment != ps.Alignment) || ps.LineSpacing != 0 && (current == nil || abs64(current.LineSpacing-float64(ps.LineSpacing)/100) > 0.001) {
-				return nil, unverified("a paragraph does not read back with its planned alignment or spacing")
-			}
-			if ps.SpaceAbove != 0 && (current == nil || current.SpaceAbove == nil || current.SpaceAbove.Magnitude != ps.SpaceAbove) || ps.SpaceBelow != 0 && (current == nil || current.SpaceBelow == nil || current.SpaceBelow.Magnitude != ps.SpaceBelow) {
-				return nil, unverified("a paragraph does not read back with its planned space")
+			if !paragraphHoldsStyle(p.element.Paragraph, ps) {
+				return nil, unverified("a paragraph does not read back with its planned paragraph style")
 			}
 		}
 		if target.Text != nil {

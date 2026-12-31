@@ -75,7 +75,7 @@ The full Drive scope permits permanent deletion and ownership transfer at Google
 
 Enable **Google Sheets API** and **Google Docs API** in the same Cloud project and declare the scopes you want: `https://www.googleapis.com/auth/spreadsheets` for Sheets and `https://www.googleapis.com/auth/documents` for Docs. Then deliberately repeat your chosen login command with every existing opt-in preserved, adding `--sheets --reauth` and/or `--docs --reauth`.
 
-At Google these scopes permit deleting and sharing every spreadsheet and document. Sela exposes bounded reads (tab metadata, cells by block or by tab, structured document text) and plan-bound writes (create spreadsheet, add tab, set, append, format; insert, replace-all, format, table rows); deletion and sharing are never exposed through these commands. Cell and document text is untrusted data. These reads have offline tests; live evidence is recorded in the README when observed.
+At Google these scopes permit deleting and sharing every spreadsheet and document. Sela exposes bounded reads (tab metadata, cells by block or by tab, structured document text) and plan-bound writes (create spreadsheet, add tab, set with explicit formulas, append, format, dropdown validation, conditional formats; create document, layout, insert, replace-all, format, table rows); deletion and sharing are never exposed through these commands. Creating a document also needs the `--drive-write` opt-in, because the file is created through Drive. Cell and document text is untrusted data. These reads have offline tests; live evidence is recorded in the README when observed.
 
 ### Optional: saved Google Contacts
 

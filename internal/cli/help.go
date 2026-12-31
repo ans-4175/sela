@@ -50,8 +50,8 @@ Preview, user agrees in chat, agent records approval, execute once:
   sela calendar preview --account ALIAS --action create|update|delete --file INPUT.json
   sela contacts preview --account ALIAS --action create|update --file INPUT.json [--duplicates-hash SHA256]
   sela drive preview --account ALIAS --action rename|move|mkdir|upload|trash|restore|share-grant|share-role|share-revoke --file INPUT.json
-  sela sheets preview --account ALIAS --action create|add-tab|set|append|format --file INPUT.json
-  sela docs preview --account ALIAS --action insert|replace-all|format|add-table-rows --file INPUT.json
+  sela sheets preview --account ALIAS --action create|add-tab|set|append|format|validate|conditional-format --file INPUT.json
+  sela docs preview --account ALIAS --action create|layout|insert|replace-all|format|add-table-rows --file INPUT.json
   sela plan show --account ALIAS --id PLAN
   sela plan approve --account ALIAS --id PLAN --hash SHA256 --user-approval 'USER STATEMENT' [--approval-ref REF]
   sela plan execute --account ALIAS --id PLAN
@@ -94,8 +94,9 @@ Meet may remain pending/failed after event/invitations exist: check result.meet_
 No conference-changing updates or automatic event/conference retries; see --skill calendar.
 Plans expire after 15 minutes, including approval time. Draft creation is a remote write.
 Draft update and send-by-ID, recurring/all-day event writes, Calendar/ACL administration are not exposed.
-Sheets writes are plan-bound: create, add-tab, set, append, format; values are RAW text, never formulas.
-Docs writes are plan-bound and revision-checked: insert, replace-all, format, add-table-rows.
+Sheets writes are plan-bound: create, add-tab, set, append, format, validate, conditional-format.
+Values are typed text; formulas exist only where the input lists them. No deletion, no rule removal.
+Docs writes are plan-bound and revision-checked: create (needs --drive-write), layout, insert, replace-all, format, add-table-rows.
 Sheets has no revision check: precheck then write; a change in between can be overwritten on set or format.
 macOS login/keyring, bounded reads, selected mark-read and one create+Meet observed.
 One chat-approved description update observed with Meet preserved; real refresh/mail send/draft/delete unverified.

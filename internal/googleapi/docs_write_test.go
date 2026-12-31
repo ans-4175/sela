@@ -24,11 +24,16 @@ type run struct {
 }
 
 type para struct {
-	text   string
-	runs   []run
-	style  string
-	bullet string
-	listID string
+	text       string
+	runs       []run
+	style      string
+	bullet     string
+	listID     string
+	align      string
+	indent     float64
+	spaceBelow float64
+	border     string
+	pageBreak  bool
 }
 
 type tableSpec struct {
@@ -47,6 +52,10 @@ func PB(text, listID string) block {
 }
 func PR(runs []run) block      { return block{p: &para{runs: runs, style: "NORMAL_TEXT"}} }
 func T(rows ...[]string) block { return block{t: &tableSpec{rows: rows}} }
+func PF(text, align string, indent, spaceBelow float64, border string) block {
+	return block{p: &para{text: text, style: "NORMAL_TEXT", align: align, indent: indent, spaceBelow: spaceBelow, border: border}}
+}
+func PP() block { return block{p: &para{text: "", style: "NORMAL_TEXT", pageBreak: true}} }
 
 func paraText(p *para) string {
 	if p.runs == nil {
@@ -93,8 +102,11 @@ func itoa(n int64) string {
 }
 
 func paraJSON(p *para, start int64) (string, int64) {
-	elements := []string{}
-	cursor := start
+	elements, cursor := []string{}, start
+	if p.pageBreak {
+		elements = append(elements, `{"startIndex":`+itoa(cursor)+`,"endIndex":`+itoa(cursor+1)+`,"pageBreak":{}}`)
+		cursor++
+	}
 	if p.runs == nil {
 		elements = append(elements, runJSON(run{text: p.text}, cursor, true))
 		cursor += u16(p.text) + 1
@@ -107,11 +119,28 @@ func paraJSON(p *para, start int64) (string, int64) {
 			}
 		}
 	}
-	extra := ""
+	extra, styleExtra := "", ""
 	if p.bullet != "" {
 		extra = `,"bullet":{"listId":"` + p.listID + `","nestingLevel":0}`
 	}
-	return `{"startIndex":` + itoa(start) + `,"endIndex":` + itoa(cursor) + `,"paragraph":{"elements":[` + strings.Join(elements, ",") + `],"paragraphStyle":{"namedStyleType":"` + p.style + `"}` + extra + `}}`, cursor
+	if p.align != "" || p.indent != 0 || p.spaceBelow != 0 || p.border != "" {
+		paragraphStyle := ""
+		if p.align != "" {
+			paragraphStyle += `,"alignment":"` + p.align + `"`
+		}
+		if p.indent != 0 {
+			paragraphStyle += `,"indentFirstLine":{"magnitude":` + ftoa(p.indent) + `,"unit":"PT"}`
+		}
+		if p.spaceBelow != 0 {
+			paragraphStyle += `,"spaceBelow":{"magnitude":` + ftoa(p.spaceBelow) + `,"unit":"PT"}`
+		}
+		if p.border != "" {
+			c := docsColor(p.border).RgbColor
+			paragraphStyle += `,"borderBottom":{"color":{"color":{"rgbColor":{"red":` + ftoa(c.Red) + `,"green":` + ftoa(c.Green) + `,"blue":` + ftoa(c.Blue) + `}}},"width":{"magnitude":1,"unit":"PT"},"dashStyle":"SOLID","padding":{"magnitude":1,"unit":"PT"}}`
+		}
+		styleExtra = paragraphStyle
+	}
+	return `{"startIndex":` + itoa(start) + `,"endIndex":` + itoa(cursor) + `,"paragraph":{"elements":[` + strings.Join(elements, ",") + `],"paragraphStyle":{"namedStyleType":"` + p.style + `"` + styleExtra + `}` + extra + `}}`, cursor
 }
 
 func tableJSON(t *tableSpec, start int64) (string, int64) {
@@ -433,4 +462,9 @@ func TestDocsPreviewAndExecuteAddTableRows(t *testing.T) {
 	if _, _, err := c.DocsPreviewAddTableRows(context.Background(), &actions.DocsAddTableRowsInput{DocumentID: "doc1", Table: "Nama", Values: [][]string{{"x", "y", "z"}}}); err == nil {
 		t.Fatal("more cells than columns accepted")
 	}
+}
+
+func ftoa(f float64) string {
+	b, _ := json.Marshal(f)
+	return string(b)
 }

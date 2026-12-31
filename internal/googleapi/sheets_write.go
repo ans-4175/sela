@@ -154,6 +154,13 @@ func (c *Clients) SheetsPreviewSet(ctx context.Context, in *actions.SheetsSetInp
 	if err != nil {
 		return actions.SheetsPlan{}, nil, err
 	}
+	formulas, err := formulaCells(in, block)
+	if err != nil {
+		return actions.SheetsPlan{}, nil, err
+	}
+	if _, err = numberCells(in, block); err != nil {
+		return actions.SheetsPlan{}, nil, err
+	}
 	if block.Row0+block.Rows > tab.Rows || block.Col0+block.Cols > tab.Columns {
 		return actions.SheetsPlan{}, nil, errors.New("the block lies outside the tab's grid; nothing planned")
 	}
@@ -171,7 +178,7 @@ func (c *Clients) SheetsPreviewSet(ctx context.Context, in *actions.SheetsSetInp
 	}
 	before, _ := json.Marshal(current)
 	plan := actions.SheetsPlan{SpreadsheetID: in.SpreadsheetID, FileTitle: info.Title, Before: before, Set: in}
-	return plan, map[string]any{"spreadsheet_id": in.SpreadsheetID, "title": info.Title, "range": in.Range, "rows": block.Rows, "columns": block.Cols, "non_empty_cells_replaced": replaced, "before": current.Rows, "after": in.Values}, nil
+	return plan, map[string]any{"spreadsheet_id": in.SpreadsheetID, "title": info.Title, "range": in.Range, "rows": block.Rows, "columns": block.Cols, "non_empty_cells_replaced": replaced, "formulas": len(formulas), "numbers": len(in.Numbers), "before": current.Rows, "after": in.Values}, nil
 }
 
 func (c *Clients) SheetsPreviewAppend(ctx context.Context, in *actions.SheetsAppendInput) (actions.SheetsPlan, map[string]any, error) {
@@ -230,15 +237,18 @@ type sheetsFormatCell struct {
 	VAlign          string `json:"v_align,omitempty"`
 	Wrap            string `json:"wrap,omitempty"`
 	NumberPattern   string `json:"number_pattern,omitempty"`
+	FontFamily      string `json:"font_family,omitempty"`
 }
 
 type sheetsFormatSnapshot struct {
-	Frozen [2]int64             `json:"frozen"`
-	Widths []int64              `json:"widths"`
-	Cells  [][]sheetsFormatCell `json:"cells"`
+	Frozen  [2]int64             `json:"frozen"`
+	Widths  []int64              `json:"widths"`
+	Heights []int64              `json:"heights"`
+	Merges  [][4]int64           `json:"merges"`
+	Cells   [][]sheetsFormatCell `json:"cells"`
 }
 
-const sheetsFormatFields = "sheets(properties(sheetId,title,gridProperties(frozenRowCount,frozenColumnCount)),data(startRow,startColumn,rowData(values(effectiveFormat(textFormat(bold,italic,underline,strikethrough,fontSize,foregroundColor(red,green,blue),foregroundColorStyle(rgbColor(red,green,blue))),backgroundColor(red,green,blue),backgroundColorStyle(rgbColor(red,green,blue)),numberFormat(pattern),horizontalAlignment,verticalAlignment,wrapStrategy))),columnMetadata(pixelSize)))"
+const sheetsFormatFields = "sheets(properties(sheetId,title,gridProperties(frozenRowCount,frozenColumnCount)),merges(startRowIndex,endRowIndex,startColumnIndex,endColumnIndex),data(startRow,startColumn,rowMetadata(pixelSize),rowData(values(effectiveFormat(textFormat(bold,italic,underline,strikethrough,fontSize,fontFamily,foregroundColor(red,green,blue),foregroundColorStyle(rgbColor(red,green,blue))),backgroundColor(red,green,blue),backgroundColorStyle(rgbColor(red,green,blue)),numberFormat(pattern),horizontalAlignment,verticalAlignment,wrapStrategy))),columnMetadata(pixelSize)))"
 
 func hexColor(r, g, b float64) string {
 	return fmt.Sprintf("#%02X%02X%02X", int(r*255+0.5), int(g*255+0.5), int(b*255+0.5))
@@ -261,7 +271,7 @@ func formatCell(cell *sheets.CellData) sheetsFormatCell {
 	}
 	f := cell.EffectiveFormat
 	if f.TextFormat != nil {
-		out.Bold, out.Italic, out.Underline, out.Strike, out.FontSize = f.TextFormat.Bold, f.TextFormat.Italic, f.TextFormat.Underline, f.TextFormat.Strikethrough, f.TextFormat.FontSize
+		out.Bold, out.Italic, out.Underline, out.Strike, out.FontSize, out.FontFamily = f.TextFormat.Bold, f.TextFormat.Italic, f.TextFormat.Underline, f.TextFormat.Strikethrough, f.TextFormat.FontSize, f.TextFormat.FontFamily
 		out.TextColor = colorHex(f.TextFormat.ForegroundColor, f.TextFormat.ForegroundColorStyle)
 	}
 	out.BackgroundColor = colorHex(f.BackgroundColor, f.BackgroundColorStyle)
@@ -294,13 +304,23 @@ func (c *Clients) sheetsFormatSnapshot(ctx context.Context, id string, block she
 	if sheet.Properties.GridProperties != nil {
 		snap.Frozen = [2]int64{sheet.Properties.GridProperties.FrozenRowCount, sheet.Properties.GridProperties.FrozenColumnCount}
 	}
-	snap.Widths, snap.Cells = make([]int64, block.Cols), make([][]sheetsFormatCell, block.Rows)
+	snap.Widths, snap.Heights, snap.Cells = make([]int64, block.Cols), make([]int64, block.Rows), make([][]sheetsFormatCell, block.Rows)
+	for _, merge := range sheet.Merges {
+		if merge.EndRowIndex > block.Row0 && merge.StartRowIndex < block.Row0+block.Rows && merge.EndColumnIndex > block.Col0 && merge.StartColumnIndex < block.Col0+block.Cols {
+			snap.Merges = append(snap.Merges, [4]int64{merge.StartRowIndex, merge.EndRowIndex, merge.StartColumnIndex, merge.EndColumnIndex})
+		}
+	}
 	for i := range snap.Cells {
 		snap.Cells[i] = make([]sheetsFormatCell, block.Cols)
 	}
 	if len(sheet.Data) > 0 {
 		data := sheet.Data[0]
-		// With an explicit range the returned column metadata lines up with the block's columns.
+		// With an explicit range the returned row and column metadata lines up with the block.
+		for i, row := range data.RowMetadata {
+			if int64(i) < block.Rows {
+				snap.Heights[i] = row.PixelSize
+			}
+		}
 		for i, column := range data.ColumnMetadata {
 			if int64(i) < block.Cols {
 				snap.Widths[i] = column.PixelSize
@@ -348,6 +368,12 @@ func parseHex(s string) (*sheets.Color, error) {
 // cellFormat builds the Google cell format from the allow-listed fields and the matching field mask.
 func cellFormat(style *actions.SheetsCellStyle) (*sheets.CellFormat, string, error) {
 	format := &sheets.CellFormat{}
+	if style == nil {
+		return format, "", nil
+	}
+	if style == nil {
+		return format, "", nil
+	}
 	text := &sheets.TextFormat{}
 	var fields []string
 	flag := func(set *bool, name string) {
@@ -362,6 +388,12 @@ func cellFormat(style *actions.SheetsCellStyle) (*sheets.CellFormat, string, err
 	text.Bold, text.Italic, text.Underline, text.Strikethrough = style.Bold != nil && *style.Bold, style.Italic != nil && *style.Italic, style.Underline != nil && *style.Underline, style.Strikethrough != nil && *style.Strikethrough
 	if style.FontSize != 0 {
 		text.FontSize, fields = style.FontSize, append(fields, "userEnteredFormat.textFormat.fontSize")
+	}
+	if style.FontFamily != "" {
+		text.FontFamily, fields = style.FontFamily, append(fields, "userEnteredFormat.textFormat.fontFamily")
+	}
+	if style.FontFamily != "" {
+		text.FontFamily, fields = style.FontFamily, append(fields, "userEnteredFormat.textFormat.fontFamily")
 	}
 	if style.TextColor != "" {
 		color, err := parseHex(style.TextColor)
@@ -389,7 +421,7 @@ func cellFormat(style *actions.SheetsCellStyle) (*sheets.CellFormat, string, err
 	if style.NumberFormat != "" {
 		format.NumberFormat, fields = &sheets.NumberFormat{Type: numberType(style.NumberFormat), Pattern: style.NumberFormat}, append(fields, "userEnteredFormat.numberFormat")
 	}
-	if style.Bold != nil || style.Italic != nil || style.Underline != nil || style.Strikethrough != nil || style.FontSize != 0 || style.TextColor != "" {
+	if style.FontFamily != "" || style.Bold != nil || style.Italic != nil || style.Underline != nil || style.Strikethrough != nil || style.FontSize != 0 || style.TextColor != "" {
 		format.TextFormat = text
 	}
 	return format, strings.Join(fields, ","), nil
@@ -414,16 +446,22 @@ func (c *Clients) SheetsPreviewFormat(ctx context.Context, in *actions.SheetsFor
 	if block.Row0+block.Rows > tab.Rows || block.Col0+block.Cols > tab.Columns {
 		return actions.SheetsPlan{}, nil, errors.New("the block lies outside the tab's grid; nothing planned")
 	}
-	snapshot, _, err := c.sheetsFormatSnapshot(ctx, in.SpreadsheetID, block)
+	if in.Merge != nil && *in.Merge && block.Rows != 1 && block.Cols != 1 {
+		return actions.SheetsPlan{}, nil, errors.New("merge needs one row or one column of at least two cells")
+	}
+	snapshot, sheet, err := c.sheetsFormatSnapshot(ctx, in.SpreadsheetID, block)
 	if err != nil {
 		return actions.SheetsPlan{}, nil, err
 	}
 	if _, _, err = cellFormat(in.Cells); err != nil {
 		return actions.SheetsPlan{}, nil, err
 	}
+	if len(sheet.Merges) > 500 {
+		return actions.SheetsPlan{}, nil, errors.New("the tab has too many merged ranges to check")
+	}
 	before, _ := json.Marshal(snapshot)
 	plan := actions.SheetsPlan{SpreadsheetID: in.SpreadsheetID, FileTitle: info.Title, Before: before, Format: in}
-	return plan, map[string]any{"spreadsheet_id": in.SpreadsheetID, "title": info.Title, "range": in.Range, "block": []int64{block.Rows, block.Cols}, "cells": in.Cells, "column_width": in.ColumnWidth, "freeze_rows": in.FreezeRows, "freeze_columns": in.FreezeColumns, "before": snapshot}, nil
+	return plan, map[string]any{"spreadsheet_id": in.SpreadsheetID, "title": info.Title, "range": in.Range, "block": []int64{block.Rows, block.Cols}, "cells": in.Cells, "column_width": in.ColumnWidth, "row_height": in.RowHeight, "merge": in.Merge != nil && *in.Merge, "freeze_rows": in.FreezeRows, "freeze_columns": in.FreezeColumns, "before": snapshot}, nil
 }
 
 func formatHolds(cell sheetsFormatCell, style *actions.SheetsCellStyle) bool {
@@ -436,7 +474,7 @@ func formatHolds(cell sheetsFormatCell, style *actions.SheetsCellStyle) bool {
 	if style.FontSize != 0 && cell.FontSize != style.FontSize || style.TextColor != "" && !strings.EqualFold(cell.TextColor, style.TextColor) || style.BackgroundColor != "" && !strings.EqualFold(cell.BackgroundColor, style.BackgroundColor) {
 		return false
 	}
-	return (style.HAlign == "" || cell.HAlign == style.HAlign) && (style.VAlign == "" || cell.VAlign == style.VAlign) && (style.Wrap == "" || cell.Wrap == style.Wrap) && (style.NumberFormat == "" || cell.NumberPattern == style.NumberFormat)
+	return (style.FontFamily == "" || cell.FontFamily == style.FontFamily) && (style.HAlign == "" || cell.HAlign == style.HAlign) && (style.VAlign == "" || cell.VAlign == style.VAlign) && (style.Wrap == "" || cell.Wrap == style.Wrap) && (style.NumberFormat == "" || cell.NumberPattern == style.NumberFormat)
 }
 
 // SheetsPerform runs one approved Sheets plan: precheck, one write, read-back.
@@ -456,6 +494,10 @@ func (c *Clients) SheetsPerform(ctx context.Context, p plans.Plan) (json.RawMess
 		return c.sheetsAppend(ctx, plan)
 	case "sheets.format":
 		return c.sheetsFormat(ctx, plan)
+	case "sheets.validate":
+		return c.sheetsValidationExecute(ctx, plan)
+	case "sheets.conditional-format":
+		return c.sheetsConditionalExecute(ctx, plan)
 	}
 	return nil, errors.New("unsupported Sheets action")
 }
@@ -530,6 +572,21 @@ func (c *Clients) sheetsSet(ctx context.Context, plan actions.SheetsPlan) (json.
 	if same, _ := sameJSON(current, plan.Before); !same {
 		return nil, refuse("the block changed since the preview")
 	}
+	block, err := parseSheetBlock(in.Range, actions.SheetsValueMaxRows)
+	if err != nil {
+		return nil, errors.New("invalid set block")
+	}
+	if len(in.Formulas) > 0 || len(in.Numbers) > 0 {
+		formulas, err := formulaCells(in, block)
+		if err != nil {
+			return nil, refuse(err.Error())
+		}
+		numbers, err := numberCells(in, block)
+		if err != nil {
+			return nil, refuse(err.Error())
+		}
+		return c.sheetsSetTyped(ctx, in, block, formulas, numbers)
+	}
 	if _, err = c.sheets.Spreadsheets.Values.Update(in.SpreadsheetID, in.Range, &sheets.ValueRange{Range: in.Range, MajorDimension: "ROWS", Values: rawValues(in.Values)}).ValueInputOption("RAW").Context(ctx).Do(); err != nil {
 		return nil, writeFailure("cell write", err)
 	}
@@ -591,13 +648,24 @@ func (c *Clients) sheetsFormat(ctx context.Context, plan actions.SheetsPlan) (js
 	requests := []*sheets.Request{}
 	if in.Cells != nil {
 		format, fields, err := cellFormat(in.Cells)
-		if err != nil {
+		if err != nil || fields == "" {
 			return nil, err
 		}
 		requests = append(requests, &sheets.Request{RepeatCell: &sheets.RepeatCellRequest{Range: &sheets.GridRange{SheetId: sheet.Properties.SheetId, StartRowIndex: block.Row0, EndRowIndex: block.Row0 + block.Rows, StartColumnIndex: block.Col0, EndColumnIndex: block.Col0 + block.Cols}, Cell: &sheets.CellData{UserEnteredFormat: format}, Fields: fields}})
 	}
 	if in.ColumnWidth != 0 {
 		requests = append(requests, &sheets.Request{UpdateDimensionProperties: &sheets.UpdateDimensionPropertiesRequest{Range: &sheets.DimensionRange{SheetId: sheet.Properties.SheetId, Dimension: "COLUMNS", StartIndex: block.Col0, EndIndex: block.Col0 + block.Cols}, Properties: &sheets.DimensionProperties{PixelSize: in.ColumnWidth}, Fields: "pixelSize"}})
+	}
+	if in.RowHeight != 0 {
+		requests = append(requests, &sheets.Request{UpdateDimensionProperties: &sheets.UpdateDimensionPropertiesRequest{Range: &sheets.DimensionRange{SheetId: sheet.Properties.SheetId, Dimension: "ROWS", StartIndex: block.Row0, EndIndex: block.Row0 + block.Rows}, Properties: &sheets.DimensionProperties{PixelSize: in.RowHeight}, Fields: "pixelSize"}})
+	}
+	if in.Merge != nil {
+		grid := &sheets.GridRange{SheetId: sheet.Properties.SheetId, StartRowIndex: block.Row0, EndRowIndex: block.Row0 + block.Rows, StartColumnIndex: block.Col0, EndColumnIndex: block.Col0 + block.Cols}
+		if *in.Merge {
+			requests = append(requests, &sheets.Request{MergeCells: &sheets.MergeCellsRequest{Range: grid, MergeType: "MERGE_ALL"}})
+		} else {
+			requests = append(requests, &sheets.Request{UnmergeCells: &sheets.UnmergeCellsRequest{Range: grid}})
+		}
 	}
 	if in.FreezeRows != nil || in.FreezeColumns != nil {
 		rows, columns := snapshot.Frozen[0], snapshot.Frozen[1]
@@ -616,7 +684,12 @@ func (c *Clients) sheetsFormat(ctx context.Context, plan actions.SheetsPlan) (js
 	if err != nil {
 		return nil, unverified("format read-back failed")
 	}
-	for _, row := range after.Cells {
+	// After a merge only the top-left cell keeps its own format; the other cells read back empty.
+	checked := after.Cells
+	if in.Merge != nil && *in.Merge && len(after.Cells) > 0 && len(after.Cells[0]) > 0 {
+		checked = [][]sheetsFormatCell{{after.Cells[0][0]}}
+	}
+	for _, row := range checked {
 		for _, cell := range row {
 			if !formatHolds(cell, in.Cells) {
 				return nil, unverified("a cell does not read back with the planned format")
@@ -633,5 +706,15 @@ func (c *Clients) sheetsFormat(ctx context.Context, plan actions.SheetsPlan) (js
 	if (in.FreezeRows != nil && after.Frozen[0] != *in.FreezeRows) || (in.FreezeColumns != nil && after.Frozen[1] != *in.FreezeColumns) {
 		return nil, unverified("frozen rows or columns do not read back as planned")
 	}
-	return json.Marshal(map[string]any{"spreadsheet_id": in.SpreadsheetID, "range": in.Range, "cells": in.Cells, "column_width": in.ColumnWidth, "frozen": after.Frozen, "verified": true})
+	if in.RowHeight != 0 {
+		for _, height := range after.Heights {
+			if height != in.RowHeight {
+				return nil, unverified("a row does not read back with the planned height")
+			}
+		}
+	}
+	if in.Merge != nil && !mergeHolds(after.Merges, block, *in.Merge) {
+		return nil, unverified("merged cells do not read back as planned")
+	}
+	return json.Marshal(map[string]any{"spreadsheet_id": in.SpreadsheetID, "range": in.Range, "cells": in.Cells, "column_width": in.ColumnWidth, "row_height": in.RowHeight, "merged": in.Merge != nil && *in.Merge, "frozen": after.Frozen, "verified": true})
 }

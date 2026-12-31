@@ -88,7 +88,7 @@ func (s Store) Create(ctx context.Context, a accounts.Account, action string, pa
 		return p, errors.New("explicit valid plan account required")
 	}
 	switch action {
-	case "mail.send", "mail.mark-read", "mail.trash", "mail.trash-batch", "draft.create", "calendar.create", "calendar.update", "calendar.delete", "contacts.create", "contacts.update", "drive.rename", "drive.move", "drive.trash", "drive.restore", "drive.mkdir", "drive.upload", "drive.share-grant", "drive.share-role", "drive.share-revoke", "sheets.create", "sheets.add-tab", "sheets.set", "sheets.append", "sheets.format", "docs.insert", "docs.replace-all", "docs.format", "docs.add-table-rows":
+	case "mail.send", "mail.mark-read", "mail.trash", "mail.trash-batch", "draft.create", "calendar.create", "calendar.update", "calendar.delete", "contacts.create", "contacts.update", "drive.rename", "drive.move", "drive.trash", "drive.restore", "drive.mkdir", "drive.upload", "drive.share-grant", "drive.share-role", "drive.share-revoke", "sheets.create", "sheets.add-tab", "sheets.set", "sheets.append", "sheets.format", "sheets.validate", "sheets.conditional-format", "docs.insert", "docs.replace-all", "docs.format", "docs.add-table-rows", "docs.layout", "docs.create":
 	default:
 		return p, errors.New("unsupported plan action")
 	}

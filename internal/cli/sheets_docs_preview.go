@@ -21,6 +21,9 @@ func (a *App) requireSheetsDocs(account accounts.Account, action string) error {
 	if strings.HasPrefix(action, "docs.") && !conn.Docs {
 		return errors.New("Docs writes require explicit --docs --reauth and Google consent; nothing attempted")
 	}
+	if action == "docs.create" && !conn.DriveWrite {
+		return errors.New("creating a document also requires explicit --drive-write consent; nothing attempted")
+	}
 	return nil
 }
 
@@ -79,8 +82,26 @@ func (a *App) sheetsPreview(ctx context.Context, account accounts.Account, actio
 			return err
 		}
 		prepare = func(c *googleapi.Clients) error { plan, review, err = c.SheetsPreviewFormat(ctx, &in); return err }
+	case "validate":
+		var in actions.SheetsValidateInput
+		if err = readInput(file, &in); err != nil {
+			return err
+		}
+		if err = in.Validate(); err != nil {
+			return err
+		}
+		prepare = func(c *googleapi.Clients) error { plan, review, err = c.SheetsPreviewValidation(ctx, &in); return err }
+	case "conditional-format":
+		var in actions.SheetsConditionalInput
+		if err = readInput(file, &in); err != nil {
+			return err
+		}
+		if err = in.Validate(); err != nil {
+			return err
+		}
+		prepare = func(c *googleapi.Clients) error { plan, review, err = c.SheetsPreviewConditional(ctx, &in); return err }
 	default:
-		return errors.New("sheets preview --action create|add-tab|set|append|format required; no raw API, formulas or deletes")
+		return errors.New("sheets preview --action create|add-tab|set|append|format|validate|conditional-format required; no raw API or deletes")
 	}
 	if err = a.requireSheetsDocs(account, "sheets."+action); err != nil {
 		return err
@@ -148,8 +169,26 @@ func (a *App) docsPreview(ctx context.Context, account accounts.Account, action,
 			return err
 		}
 		prepare = func(c *googleapi.Clients) error { plan, review, err = c.DocsPreviewAddTableRows(ctx, &in); return err }
+	case "layout":
+		var in actions.DocsLayoutInput
+		if err = readInput(file, &in); err != nil {
+			return err
+		}
+		if err = in.Validate(); err != nil {
+			return err
+		}
+		prepare = func(c *googleapi.Clients) error { plan, review, err = c.DocsPreviewLayout(ctx, &in); return err }
+	case "create":
+		var in actions.DocsCreateInput
+		if err = readInput(file, &in); err != nil {
+			return err
+		}
+		if err = in.Validate(); err != nil {
+			return err
+		}
+		prepare = func(c *googleapi.Clients) error { plan, review, err = c.DocsPreviewCreate(ctx, &in); return err }
 	default:
-		return errors.New("docs preview --action insert|replace-all|format|add-table-rows required; no raw API, deletes or regex")
+		return errors.New("docs preview --action insert|replace-all|format|add-table-rows|layout|create required; no raw API, deletes or regex")
 	}
 	if err = a.requireSheetsDocs(account, "docs."+action); err != nil {
 		return err
@@ -158,7 +197,7 @@ func (a *App) docsPreview(ctx context.Context, account accounts.Account, action,
 	if err != nil {
 		return err
 	}
-	if !conn.Docs {
+	if !conn.Docs || action == "create" && !conn.DriveWrite {
 		return errors.New("Docs consent changed; nothing planned")
 	}
 	if err = prepare(client); err != nil {

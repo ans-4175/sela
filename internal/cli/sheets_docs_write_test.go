@@ -251,3 +251,39 @@ func TestDocsWritePlanLifecycleThroughApp(t *testing.T) {
 		t.Fatal("docs plan not executed", result, batches)
 	}
 }
+
+func TestDocsCreateNeedsDriveWriteConsentBeforeCredentials(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	file := writeInput(t, dir, `{"title":"Surat"}`)
+	app, _, store := fixture(t)
+	if err := accounts.Add(ctx, app.RegistryPath, accounts.Account{Name: "personal", Email: "person@example.test"}); err != nil {
+		t.Fatal(err)
+	}
+	clientJSON := json.RawMessage(`{"installed":{"client_id":"synthetic","client_secret":"SYNTHETIC_SECRET","auth_uri":"` + google.Endpoint.AuthURL + `","token_uri":"` + google.Endpoint.TokenURL + `","redirect_uris":["http://localhost"]}}`)
+	connDir, _, _ := app.paths()
+	if err := localstore.Write(filepath.Join(connDir, "personal.json"), Connection{Ready: true, Client: clientJSON, Docs: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Run(ctx, []string{"docs", "preview", "--account", "personal", "--action", "create", "--file", file}); err == nil || !strings.Contains(err.Error(), "--drive-write") {
+		t.Fatal("document creation without Drive consent accepted", err)
+	}
+	validateFile := writeInput(t, dir, `{"spreadsheet_id":"sheet1","range":"Tab!A1:A5","list":["a"]}`)
+	if err := app.Run(ctx, []string{"sheets", "preview", "--account", "personal", "--action", "validate", "--file", validateFile}); err == nil || !strings.Contains(err.Error(), "--sheets --reauth") {
+		t.Fatal("validate without Sheets consent accepted", err)
+	}
+	if store.calls != 0 {
+		t.Fatal("consent checks reached credentials")
+	}
+	out := &bytes.Buffer{}
+	app.Out = out
+	if err := app.Run(ctx, []string{"--help"}); err != nil || !strings.Contains(out.String(), "conditional-format") || !strings.Contains(out.String(), "create|layout|insert") {
+		t.Fatal("help does not list the new actions", err)
+	}
+	for topic, want := range map[string]string{"sheets": "formulas", "sheets ": "conditional-format", "docs": "default_font", "docs ": "page_break_before"} {
+		out.Reset()
+		if err := app.Run(ctx, []string{"--skill", strings.TrimSpace(topic)}); err != nil || !strings.Contains(out.String(), want) {
+			t.Fatal("skill does not explain the new feature", topic, want)
+		}
+	}
+}

@@ -21,16 +21,17 @@ type DocBlock struct {
 }
 
 type DocView struct {
-	ID            string     `json:"id"`
-	Title         string     `json:"title"`
-	RevisionID    string     `json:"revision_id"`
-	Tabs          int        `json:"tabs"`
-	Blocks        []DocBlock `json:"blocks"`
-	Paragraphs    int        `json:"paragraphs"`
-	Tables        int        `json:"tables"`
-	Characters    int        `json:"characters"`
-	OmittedBlocks int        `json:"omitted_blocks"`
-	Truncated     bool       `json:"truncated"`
+	ID            string          `json:"id"`
+	Title         string          `json:"title"`
+	RevisionID    string          `json:"revision_id"`
+	Tabs          int             `json:"tabs"`
+	Blocks        []DocBlock      `json:"blocks"`
+	Paragraphs    int             `json:"paragraphs"`
+	Tables        int             `json:"tables"`
+	Characters    int             `json:"characters"`
+	OmittedBlocks int             `json:"omitted_blocks"`
+	Truncated     bool            `json:"truncated"`
+	Layout        docsLayoutState `json:"layout"`
 }
 
 type docRenderer struct {
@@ -170,5 +171,6 @@ func (c *Clients) DocView(ctx context.Context, id string) (DocView, error) {
 		}
 	}
 	r.out.Characters = r.chars
+	r.out.Layout = docsLayoutOf(document)
 	return r.out, nil
 }

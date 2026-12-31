@@ -116,7 +116,7 @@ func (a *App) planCommand(ctx context.Context, cmd string, account accounts.Acco
 	if (p.Scope.Action == "calendar.create" || p.Scope.Action == "calendar.update" || p.Scope.Action == "calendar.delete") && !conn.CalendarWrite {
 		return errors.New("calendar write profile was not explicitly consented; nothing attempted")
 	}
-	if isSheetsWriteAction(p.Scope.Action) && !conn.Sheets || isDocsWriteAction(p.Scope.Action) && !conn.Docs {
+	if isSheetsWriteAction(p.Scope.Action) && !conn.Sheets || isDocsWriteAction(p.Scope.Action) && !conn.Docs || p.Scope.Action == "docs.create" && !conn.DriveWrite {
 		return errors.New("Sheets/Docs consent changed; nothing attempted")
 	}
 	if p.Scope.Action == "mail.trash-batch" {
