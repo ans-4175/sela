@@ -8,8 +8,17 @@ import (
 	"github.com/ans-4175/sela/internal/actions"
 	"github.com/ans-4175/sela/internal/localstore"
 	"github.com/ans-4175/sela/internal/plans"
+	"strings"
 	"time"
 )
+
+func isSheetsWriteAction(action string) bool {
+	return strings.HasPrefix(action, "sheets.") && action != "sheets.read"
+}
+
+func isDocsWriteAction(action string) bool {
+	return strings.HasPrefix(action, "docs.") && action != "docs.read"
+}
 
 func isDriveWriteAction(action string) bool {
 	switch action {
@@ -61,6 +70,11 @@ func (a *App) planCommand(ctx context.Context, cmd string, account accounts.Acco
 			return err
 		}
 	}
+	if isSheetsWriteAction(p.Scope.Action) || isDocsWriteAction(p.Scope.Action) {
+		if err := a.requireSheetsDocs(account, p.Scope.Action); err != nil {
+			return err
+		}
+	}
 	var lease *localstore.SnapshotLease
 	if isDriveWriteAction(p.Scope.Action) {
 		conn, _, err := a.connection(account)
@@ -101,6 +115,9 @@ func (a *App) planCommand(ctx context.Context, cmd string, account accounts.Acco
 	}
 	if (p.Scope.Action == "calendar.create" || p.Scope.Action == "calendar.update" || p.Scope.Action == "calendar.delete") && !conn.CalendarWrite {
 		return errors.New("calendar write profile was not explicitly consented; nothing attempted")
+	}
+	if isSheetsWriteAction(p.Scope.Action) && !conn.Sheets || isDocsWriteAction(p.Scope.Action) && !conn.Docs {
+		return errors.New("Sheets/Docs consent changed; nothing attempted")
 	}
 	if p.Scope.Action == "mail.trash-batch" {
 		// Expiry bounds in-flight reads/writes as well as the start of each item.

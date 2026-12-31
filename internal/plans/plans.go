@@ -88,7 +88,7 @@ func (s Store) Create(ctx context.Context, a accounts.Account, action string, pa
 		return p, errors.New("explicit valid plan account required")
 	}
 	switch action {
-	case "mail.send", "mail.mark-read", "mail.trash", "mail.trash-batch", "draft.create", "calendar.create", "calendar.update", "calendar.delete", "contacts.create", "contacts.update", "drive.rename", "drive.move", "drive.trash", "drive.restore", "drive.mkdir", "drive.upload", "drive.share-grant", "drive.share-role", "drive.share-revoke":
+	case "mail.send", "mail.mark-read", "mail.trash", "mail.trash-batch", "draft.create", "calendar.create", "calendar.update", "calendar.delete", "contacts.create", "contacts.update", "drive.rename", "drive.move", "drive.trash", "drive.restore", "drive.mkdir", "drive.upload", "drive.share-grant", "drive.share-role", "drive.share-revoke", "sheets.create", "sheets.add-tab", "sheets.set", "sheets.append", "sheets.format", "docs.insert", "docs.replace-all", "docs.format", "docs.add-table-rows":
 	default:
 		return p, errors.New("unsupported plan action")
 	}
@@ -201,15 +201,66 @@ func (s Store) Execute(ctx context.Context, id string, a accounts.Account, perfo
 			if p.Scope.Action == "mail.send" {
 				p.Result = safeMailUnknownReceipt(p, response)
 			}
+			if r := RefusalReceipt(callErr); r != nil {
+				p.Result = r
+			}
 		}
 		if err = localstore.Write(path, p); err != nil {
 			return errors.New("cannot persist result; outcome unknown, do not retry")
 		}
 		result = p
 		if callErr != nil {
+			var refusal *NothingWritten
+			if errors.As(callErr, &refusal) {
+				return refusal
+			}
+			var unverified *WrittenUnverified
+			if errors.As(callErr, &unverified) {
+				return unverified
+			}
 			return errors.New("remote outcome unknown; plan consumed, reconcile before any new action")
 		}
 		return nil
 	})
 	return result, err
+}
+
+// NothingWritten reports a refusal before any provider call; the plan is still consumed.
+type NothingWritten struct {
+	Stage  string
+	Reason string
+}
+
+func (n *NothingWritten) Error() string {
+	return "nothing written (" + n.Stage + "): " + n.Reason + "; plan consumed, create a fresh preview"
+}
+
+func (n *NothingWritten) receipt() map[string]any {
+	stage := n.Stage
+	if stage == "" {
+		stage = "precheck_refused"
+	}
+	return map[string]any{"stage": stage, "written": false, "reason": n.Reason}
+}
+
+// WrittenUnverified reports a provider call that may have landed without a matching read-back.
+type WrittenUnverified struct{ Detail string }
+
+func (w *WrittenUnverified) Error() string {
+	return "write attempted but not verified: " + w.Detail + "; plan consumed, reconcile before any new action"
+}
+
+// RefusalReceipt keeps the reason inside the consumed plan for show.
+func RefusalReceipt(err error) json.RawMessage {
+	var refusal *NothingWritten
+	if errors.As(err, &refusal) {
+		b, _ := json.Marshal(refusal.receipt())
+		return b
+	}
+	var unverified *WrittenUnverified
+	if errors.As(err, &unverified) {
+		b, _ := json.Marshal(map[string]any{"stage": "written_unverified", "written": true, "detail": unverified.Detail})
+		return b
+	}
+	return nil
 }

@@ -1,6 +1,6 @@
 # Google Sheets and Google Docs — design
 
-Status: owner decisions taken on 29 December 2026 (one consent flag per product; a broad administrative operation set; reads ship before writes). Nothing here is implemented or authorized for a live call until the matching change is reviewed. Scope: bounded reads and plan-bound writes for Google Sheets and Google Docs under the rules that already govern Gmail, Calendar, Contacts and Drive.
+Status: owner decisions taken on 29 December 2026 (one consent flag per product; a broad administrative operation set; reads ship before writes). Phase 1 (reads) merged to `main` on 30 December 2026 with live evidence recorded in the README. Phase 2 (writes) is implemented; on 30 December 2026 one owner-approved live write of each action passed read-back on a new test spreadsheet and a new test document, except Docs `add-table-rows`, which has offline tests only (the test document had no table). One implementation detail learned in phase 2: the plan store re-indents JSON on disk, so snapshots are compared structurally, not byte for byte. Scope: bounded reads and plan-bound writes for Google Sheets and Google Docs under the rules that already govern Gmail, Calendar, Contacts and Drive.
 
 ## Goal
 

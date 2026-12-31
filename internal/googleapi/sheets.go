@@ -33,30 +33,78 @@ func columnLetters(n int64) string {
 	return s
 }
 
-// ValidateSheetsRange accepts one explicit A1 block on one named tab and returns its normalized form and size.
-func ValidateSheetsRange(r string, limit int64) (string, int64, int64, error) {
+type sheetBlockRange struct {
+	Tab        string
+	Row0, Col0 int64
+	Rows, Cols int64
+}
+
+func (b sheetBlockRange) a1() string {
+	return columnLetters(b.Col0+1) + strconv.FormatInt(b.Row0+1, 10) + ":" + columnLetters(b.Col0+b.Cols) + strconv.FormatInt(b.Row0+b.Rows, 10)
+}
+
+func (b sheetBlockRange) quoted() string {
+	return "'" + strings.ReplaceAll(b.Tab, "'", "''") + "'!" + b.a1()
+}
+
+// parseSheetBlock accepts one explicit A1 block on one named tab.
+func parseSheetBlock(r string, limit int64) (sheetBlockRange, error) {
+	var b sheetBlockRange
 	m := sheetBlock.FindStringSubmatch(r)
 	if m == nil || limit < 1 || limit > SheetsMaxRows {
-		return "", 0, 0, errors.New("range must be one A1 block on one tab, for example Tab!A1:F50, with limit 1-500")
+		return b, errors.New("range must be one A1 block on one tab, for example Tab!A1:F50, with limit 1-500")
 	}
-	tab := strings.ReplaceAll(m[2], "'", "''")
+	tab := m[2]
 	if m[1] != "" {
-		tab = m[1]
+		tab = strings.ReplaceAll(m[1], "''", "'")
 	}
 	if strings.TrimSpace(tab) == "" || len(tab) > 200 {
-		return "", 0, 0, errors.New("range must name one tab of at most 200 characters")
+		return b, errors.New("range must name one tab of at most 200 characters")
 	}
-	col1, row1 := columnIndex(m[3]), m[4]
-	col2, row2 := col1, row1
+	b.Tab, b.Col0, b.Row0 = tab, columnIndex(m[3])-1, atoi(m[4])-1
+	col1, row1 := b.Col0, b.Row0
 	if m[5] != "" {
-		col2, row2 = columnIndex(m[5]), m[6]
+		col1, row1 = columnIndex(m[5])-1, atoi(m[6])-1
 	}
-	start, _ := strconv.ParseInt(row1, 10, 64)
-	end, _ := strconv.ParseInt(row2, 10, 64)
-	if col2 < col1 || end < start || end-start+1 > limit || col2-col1+1 > SheetsMaxColumns {
-		return "", 0, 0, errors.New("range block exceeds the row limit or 50 columns, or ends before it starts")
+	if col1 < b.Col0 || row1 < b.Row0 || row1-b.Row0+1 > limit || col1-b.Col0+1 > SheetsMaxColumns {
+		return b, errors.New("range block exceeds the row limit or 50 columns, or ends before it starts")
 	}
-	return "'" + tab + "'!" + m[3] + row1 + ":" + columnLetters(col2) + row2, end - start + 1, col2 - col1 + 1, nil
+	b.Rows, b.Cols = row1-b.Row0+1, col1-b.Col0+1
+	return b, nil
+}
+
+func atoi(s string) int64 {
+	n, _ := strconv.ParseInt(s, 10, 64)
+	return n
+}
+
+// ValidateSheetsRange accepts one explicit A1 block on one named tab and returns its normalized form and size.
+func ValidateSheetsRange(r string, limit int64) (string, int64, int64, error) {
+	b, err := parseSheetBlock(r, limit)
+	if err != nil {
+		return "", 0, 0, err
+	}
+	return b.quoted(), b.Rows, b.Cols, nil
+}
+
+var sheetColumns = regexp.MustCompile(`^(?:'((?:[^']|'')+)'|([^'!]+))!\$?([A-Z]{1,3}):\$?([A-Z]{1,3})$`)
+
+// parseSheetColumns accepts the column span of one table, for example Tab!A:C.
+func parseSheetColumns(r string) (sheetBlockRange, error) {
+	var b sheetBlockRange
+	m := sheetColumns.FindStringSubmatch(r)
+	if m == nil {
+		return b, errors.New("the table range must be one tab and a column span, for example Tab!A:C")
+	}
+	tab := m[2]
+	if m[1] != "" {
+		tab = strings.ReplaceAll(m[1], "''", "'")
+	}
+	first, last := columnIndex(m[3])-1, columnIndex(m[4])-1
+	if strings.TrimSpace(tab) == "" || len(tab) > 200 || last < first || last-first+1 > SheetsMaxColumns {
+		return b, errors.New("the table range must be one tab and at most 50 columns")
+	}
+	return sheetBlockRange{Tab: tab, Col0: first, Cols: last - first + 1}, nil
 }
 
 type SheetTab struct {

@@ -106,6 +106,9 @@ func (a *App) Run(ctx context.Context, args []string) error {
 	case "drive preview":
 		allowed["file"] = &file
 		allowed["action"] = &action
+	case "sheets preview", "docs preview":
+		allowed["file"] = &file
+		allowed["action"] = &action
 	case "drive get", "drive permissions":
 		allowed["id"] = &id
 	case "drive read":
@@ -261,6 +264,20 @@ func (a *App) Run(ctx context.Context, args []string) error {
 		if limit < 1 || limit > 200 {
 			return errors.New("Drive limit 1-200 required")
 		}
+	case "sheets preview":
+		if action != "create" && action != "add-tab" && action != "set" && action != "append" && action != "format" {
+			return errors.New("sheets preview --action create|add-tab|set|append|format required; no raw API, formulas or deletes")
+		}
+		if file == "" {
+			return errors.New("explicit --file input required")
+		}
+	case "docs preview":
+		if action != "insert" && action != "replace-all" && action != "format" && action != "add-table-rows" {
+			return errors.New("docs preview --action insert|replace-all|format|add-table-rows required; no raw API, deletes or regex")
+		}
+		if file == "" {
+			return errors.New("explicit --file input required")
+		}
 	case "sheets get", "sheets read", "docs read":
 		if !googleapi.ValidDriveID(id) {
 			return errors.New("exact spreadsheet or document ID required")
@@ -345,8 +362,14 @@ func (a *App) Run(ctx context.Context, args []string) error {
 		}
 		return a.driveCommand(ctx, account, args[1], query, folder, id, page, before, format, output, limit)
 	case "sheets":
+		if args[1] == "preview" {
+			return a.sheetsPreview(ctx, account, action, file)
+		}
 		return a.sheetsCommand(ctx, account, args[1], id, block, tab, startRow, limit)
 	case "docs":
+		if args[1] == "preview" {
+			return a.docsPreview(ctx, account, action, file)
+		}
 		return a.docsCommand(ctx, account, id)
 	case "contacts":
 		return a.contactsCommand(ctx, account, args[1], query, id, action, file, limit, duplicatesHash)

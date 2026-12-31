@@ -252,6 +252,12 @@ func EventView(e *calendar.Event) *actions.Event {
 
 // Perform sends the immutable snapshot once. It contains NO automatic retry loop.
 func (c *Clients) Perform(ctx context.Context, p plans.Plan) (json.RawMessage, error) {
+	if strings.HasPrefix(p.Scope.Action, "sheets.") {
+		return c.SheetsPerform(ctx, p)
+	}
+	if strings.HasPrefix(p.Scope.Action, "docs.") {
+		return c.DocsPerform(ctx, p)
+	}
 	if p.Scope.Action == "contacts.create" || p.Scope.Action == "contacts.update" {
 		return c.performContact(ctx, p)
 	}

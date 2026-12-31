@@ -54,7 +54,8 @@ func (r *docRenderer) add(block DocBlock) {
 	r.out.Blocks = append(r.out.Blocks, block)
 }
 
-func (r *docRenderer) paragraphText(p *docs.Paragraph) (string, []string) {
+// docsParagraphText is the exact text a caller sees and later uses to name a paragraph.
+func docsParagraphText(p *docs.Paragraph) (string, []string) {
 	var b strings.Builder
 	var links []string
 	for _, e := range p.Elements {
@@ -76,14 +77,15 @@ func (r *docRenderer) paragraphText(p *docs.Paragraph) (string, []string) {
 			b.WriteString("---")
 		}
 	}
-	return b.String(), links
+	// The last run of a paragraph carries its terminating newline; callers see the paragraph text only.
+	return strings.TrimSuffix(b.String(), "\n"), links
 }
 
-func (r *docRenderer) listKind(p *docs.Paragraph) string {
+func docsListKind(doc *docs.Document, p *docs.Paragraph) string {
 	if p.Bullet == nil {
 		return ""
 	}
-	if list, ok := r.doc.Lists[p.Bullet.ListId]; ok && list.ListProperties != nil {
+	if list, ok := doc.Lists[p.Bullet.ListId]; ok && list.ListProperties != nil {
 		levels := list.ListProperties.NestingLevels
 		if int(p.Bullet.NestingLevel) < len(levels) {
 			if glyph := levels[p.Bullet.NestingLevel].GlyphType; glyph != "" && glyph != "GLYPH_TYPE_UNSPECIFIED" {
@@ -94,39 +96,58 @@ func (r *docRenderer) listKind(p *docs.Paragraph) string {
 	return "bullet"
 }
 
-func (r *docRenderer) tableRows(t *docs.Table) [][]string {
+func docsParagraphStyle(p *docs.Paragraph) string {
+	if ps := p.ParagraphStyle; ps != nil && ps.NamedStyleType != "" {
+		return ps.NamedStyleType
+	}
+	return "NORMAL_TEXT"
+}
+
+func docsCellText(cell *docs.TableCell) string {
+	parts := []string{}
+	for _, el := range cell.Content {
+		if el.Paragraph != nil {
+			text, _ := docsParagraphText(el.Paragraph)
+			parts = append(parts, text)
+		}
+	}
+	return strings.Join(parts, "\n")
+}
+
+func docsTableRows(t *docs.Table) [][]string {
 	rows := [][]string{}
 	for _, row := range t.TableRows {
 		cells := []string{}
 		for _, cell := range row.TableCells {
-			parts := []string{}
-			for _, el := range cell.Content {
-				if el.Paragraph != nil {
-					text, _ := r.paragraphText(el.Paragraph)
-					parts = append(parts, text)
-				}
-			}
-			cells = append(cells, strings.Join(parts, "\n"))
+			cells = append(cells, docsCellText(cell))
 		}
 		rows = append(rows, cells)
 	}
 	return rows
 }
 
-func (c *Clients) DocView(ctx context.Context, id string) (DocView, error) {
-	out := DocView{ID: id, Blocks: []DocBlock{}}
+func (c *Clients) docsDocument(ctx context.Context, id string) (*docs.Document, error) {
 	if !ValidDriveID(id) {
-		return out, errors.New("exact document ID required")
+		return nil, errors.New("exact document ID required")
 	}
 	document, err := c.docs.Documents.Get(id).Context(ctx).Do()
 	if err != nil {
 		if errors.Is(err, errResponseTooLarge) {
-			return out, errors.New("document structure exceeds the 2 MiB read limit; use drive read --format text")
+			return nil, errors.New("document structure exceeds the 2 MiB read limit; use drive read --format text")
 		}
-		return out, safe(err)
+		return nil, safe(err)
 	}
 	if document.DocumentId != id {
-		return out, errors.New("document ID mismatch; nothing returned")
+		return nil, errors.New("document ID mismatch; nothing returned")
+	}
+	return document, nil
+}
+
+func (c *Clients) DocView(ctx context.Context, id string) (DocView, error) {
+	document, err := c.docsDocument(ctx, id)
+	out := DocView{ID: id, Blocks: []DocBlock{}}
+	if err != nil {
+		return out, err
 	}
 	r := docRenderer{doc: document, out: out}
 	r.out.Title, r.out.RevisionID, r.out.Tabs = document.Title, document.RevisionId, len(document.Tabs)
@@ -141,15 +162,11 @@ func (c *Clients) DocView(ctx context.Context, id string) (DocView, error) {
 		switch {
 		case el.Paragraph != nil:
 			r.out.Paragraphs++
-			text, links := r.paragraphText(el.Paragraph)
-			style := "NORMAL_TEXT"
-			if ps := el.Paragraph.ParagraphStyle; ps != nil && ps.NamedStyleType != "" {
-				style = ps.NamedStyleType
-			}
-			r.add(DocBlock{Kind: "paragraph", Style: style, List: r.listKind(el.Paragraph), Text: text, Links: links})
+			text, links := docsParagraphText(el.Paragraph)
+			r.add(DocBlock{Kind: "paragraph", Style: docsParagraphStyle(el.Paragraph), List: docsListKind(document, el.Paragraph), Text: text, Links: links})
 		case el.Table != nil:
 			r.out.Tables++
-			r.add(DocBlock{Kind: "table", Rows: r.tableRows(el.Table)})
+			r.add(DocBlock{Kind: "table", Rows: docsTableRows(el.Table)})
 		}
 	}
 	r.out.Characters = r.chars
